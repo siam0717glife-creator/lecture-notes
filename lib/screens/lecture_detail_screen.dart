@@ -1,22 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../services/free_summarizer.dart';
 import '../services/lecture_note_prompt.dart';
 import '../services/lecture_store.dart';
 import '../services/speaker_names.dart';
+import '../services/settings.dart';
 import '../services/transcript_edit.dart';
+import 'settings_screen.dart';
 
 /// 保存した会議の要約と文字起こし全文を表示する画面。
 ///
-/// 要約は無料の Claude アプリで作ってもらい、返ってきた文章を貼り付けて保存する。
+/// 要約は、OpenRouter の無料 AI でアプリの中で自動で作る。
+/// 予備として、Claude アプリに渡して貼り付ける方法も残す。
 class LectureDetailScreen extends StatefulWidget {
   final LectureStore store;
+  final AppSettings settings;
   final Lecture lecture;
   const LectureDetailScreen({
     super.key,
     required this.store,
+    required this.settings,
     required this.lecture,
   });
 
@@ -31,6 +39,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   List<double?>? _lineStarts;
   final _player = AudioPlayer();
   bool _hasAudio = false;
+  bool _summarizing = false;
+  String? _progress;
+  String? _usedModel;
+  String? _summaryError;
+  StreamSubscription<SummaryEvent>? _summarySub;
 
   /// 話者の名前を置き換えた文字起こし。
   String get _namedTranscript => SpeakerNames.apply(_transcript ?? '', _names);
@@ -43,6 +56,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
 
   @override
   void dispose() {
+    _summarySub?.cancel();
     _player.dispose();
     super.dispose();
   }
@@ -70,6 +84,80 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       _lineStarts = starts;
       _hasAudio = hasAudio;
     });
+    // 要約がまだ無く、キーが設定済みなら、開いたときに自動で作り始める。
+    if (summary == null &&
+        transcript.trim().isNotEmpty &&
+        widget.settings.openRouterKey.isNotEmpty) {
+      _summarize();
+    }
+  }
+
+  /// 無料の AI で要約を作り、届いた分から画面に出す。終わったら保存する。
+  Future<void> _summarize() async {
+    if ((_transcript ?? '').trim().isEmpty || _summarizing) return;
+    if (widget.settings.openRouterKey.isEmpty) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SettingsScreen(settings: widget.settings),
+        ),
+      );
+      if (!mounted || widget.settings.openRouterKey.isEmpty) return;
+    }
+    final previous = _summary;
+    final buffer = StringBuffer();
+    setState(() {
+      _summarizing = true;
+      _summaryError = null;
+      _progress = null;
+      _usedModel = null;
+      _summary = '';
+    });
+    _summarySub = FreeSummarizer(apiKey: widget.settings.openRouterKey)
+        .summarize(
+          title: widget.lecture.title,
+          transcript: _namedTranscript,
+          date: widget.lecture.createdAt,
+          duration: widget.lecture.duration,
+        )
+        .listen(
+          (e) {
+            if (!mounted) return;
+            setState(() {
+              switch (e) {
+                case SummaryProgress(:final message):
+                  _progress = message;
+                case SummaryModel(:final model):
+                  _usedModel = model;
+                case SummaryText(:final text):
+                  buffer.write(text);
+                  _summary = buffer.toString();
+              }
+            });
+          },
+          onError: (Object e) {
+            // 途中までの要約は不完全なので保存せず、前の要約に戻す。
+            if (!mounted) return;
+            setState(() {
+              _summarizing = false;
+              _summaryError = e.toString();
+              _summary = previous;
+            });
+          },
+          onDone: () async {
+            final text = buffer.toString().trim();
+            if (text.isNotEmpty) {
+              await widget.store.saveSummary(widget.lecture, text);
+            }
+            if (mounted) {
+              setState(() {
+                _summarizing = false;
+                _summary = text.isEmpty ? previous : text;
+                if (text.isEmpty) _summaryError = '要約が空でした。もう一度試してください。';
+              });
+            }
+          },
+          cancelOnError: true,
+        );
   }
 
   /// 要約の指示と文字起こしを、共有メニューから Claude アプリに渡す。
@@ -77,6 +165,8 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final text = LectureNotePrompt.build(
       title: widget.lecture.title,
       transcript: _namedTranscript,
+      date: widget.lecture.createdAt,
+      duration: widget.lecture.duration,
     );
     await SharePlus.instance.share(
       ShareParams(text: text, subject: '${widget.lecture.title} の議事録'),
@@ -241,6 +331,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     );
     if (ok == true) {
       await _player.stop();
+      await _summarySub?.cancel();
       await widget.store.delete(widget.lecture);
       if (mounted) Navigator.of(context).pop(true);
     }
@@ -303,41 +394,102 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (summary.isEmpty) ...[
-          Text('Claude アプリ（無料）で要約を作れます。', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Text('1. 下の「Claudeアプリで要約する」を押し、共有先で Claude を選ぶ', style: steps),
-          Text('2. Claude アプリで送信し、返ってきた要約をコピーする', style: steps),
-          Text('3. このアプリに戻り「コピーした要約を貼り付けて保存」を押す', style: steps),
-          const SizedBox(height: 16),
-        ],
-        FilledButton.icon(
-          onPressed: _shareToClaudeApp,
-          icon: const Icon(Icons.share),
-          label: Text(summary.isEmpty ? 'Claudeアプリで要約する' : 'Claudeアプリで要約し直す'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _pasteSummary,
-          icon: const Icon(Icons.content_paste),
-          label: const Text('コピーした要約を貼り付けて保存'),
-        ),
-        if (summary.isNotEmpty) ...[
-          const SizedBox(height: 16),
+        if (_summarizing)
           Row(
             children: [
-              Text('保存した要約', style: theme.textTheme.titleSmall),
-              const Spacer(),
-              IconButton(
-                tooltip: '要約をコピー',
-                icon: const Icon(Icons.copy),
-                onPressed: () => _copy(summary),
+              const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(_progress ?? '要約を書いています…')),
+            ],
+          )
+        else
+          Row(
+            children: [
+              FilledButton.icon(
+                onPressed: _summarize,
+                icon: const Icon(Icons.auto_awesome),
+                label: Text(summary.isEmpty ? '自動で要約する（無料）' : '要約を作り直す'),
+              ),
+              const Spacer(),
+              if (summary.isNotEmpty)
+                IconButton(
+                  tooltip: '要約をコピー',
+                  icon: const Icon(Icons.copy),
+                  onPressed: () => _copy(summary),
+                ),
             ],
           ),
+        if (widget.settings.openRouterKey.isEmpty && !_summarizing) ...[
+          const SizedBox(height: 8),
+          Text(
+            '初めてのときは、設定で OpenRouter のキー（無料）を入れてください。',
+            style: TextStyle(color: theme.colorScheme.outline),
+          ),
+        ],
+        if (_summaryError != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _summaryError!,
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ],
+        if (summary.isNotEmpty) ...[
+          const SizedBox(height: 16),
           SelectableText(
             summary,
             style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+          ),
+          if (_usedModel != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              '使った AI: $_usedModel',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.outline,
+              ),
+            ),
+          ],
+        ],
+        if (!_summarizing) ...[
+          const SizedBox(height: 24),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Claude アプリで要約する（予備の方法）'),
+            subtitle: const Text('無料の AI が混んでいるときなどに'),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '1.「Claudeアプリに送る」を押し、共有先で Claude を選んで送信\n'
+                  '2. 返ってきた要約をコピー\n'
+                  '3. ここに戻り「コピーした要約を貼り付けて保存」を押す',
+                  style: steps,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _shareToClaudeApp,
+                    icon: const Icon(Icons.share),
+                    label: const Text('Claudeアプリに送る'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _pasteSummary,
+                    icon: const Icon(Icons.content_paste),
+                    label: const Text('コピーした要約を貼り付けて保存'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
           ),
         ],
       ],

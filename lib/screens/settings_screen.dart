@@ -15,18 +15,24 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final _key = TextEditingController(text: widget.settings.deepgramApiKey);
   late final _model = TextEditingController(text: widget.settings.model);
+  late final _orKey = TextEditingController(
+    text: widget.settings.openRouterKey,
+  );
   bool _hidden = true;
+  bool _orHidden = true;
 
   @override
   void dispose() {
     _key.dispose();
     _model.dispose();
+    _orKey.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     await widget.settings.setDeepgramApiKey(_key.text);
     await widget.settings.setModel(_model.text);
+    await widget.settings.setOpenRouterKey(_orKey.text);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -61,6 +67,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
               labelText: '認識モデル（通常は変更不要）',
               helperText: '日本語がうまく認識されないときは nova-2 を試してください',
               border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 32),
+          const Text(
+            '要約には OpenRouter の無料の AI を使います（お金はかかりません）。'
+            'openrouter.ai で無料登録し、「Keys」で作ったキーを貼り付けてください。'
+            '無料の AI は、送った内容がサービス改善に使われることがあります。',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _orKey,
+            obscureText: _orHidden,
+            decoration: InputDecoration(
+              labelText: 'OpenRouter API キー（要約用）',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                icon: Icon(_orHidden ? Icons.visibility : Icons.visibility_off),
+                onPressed: () => setState(() => _orHidden = !_orHidden),
+              ),
             ),
           ),
           const SizedBox(height: 24),

@@ -157,8 +157,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openLecture(Lecture lecture) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            LectureDetailScreen(store: widget.store, lecture: lecture),
+        builder: (_) => LectureDetailScreen(
+          store: widget.store,
+          settings: widget.settings,
+          lecture: lecture,
+        ),
       ),
     );
     _reload();
