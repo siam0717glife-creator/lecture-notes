@@ -10,6 +10,7 @@ import '../services/languages.dart';
 import '../services/lecture_note_prompt.dart';
 import '../services/lecture_store.dart';
 import '../services/speaker_names.dart';
+import '../services/summary_times.dart';
 import '../services/settings.dart';
 import '../services/transcript_edit.dart';
 import '../services/transcript_translator.dart';
@@ -66,6 +67,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
 
   /// 話者の名前を置き換えた文字起こし。
   String get _namedTranscript => SpeakerNames.apply(_transcript ?? '', _names);
+
+  /// 要約に渡す文字起こし。録音があれば行の頭に時刻を付け、要約から再生できるようにする。
+  String get _summaryInput => _hasAudio
+      ? SummaryTimes.addTimes(_namedTranscript, _lineStarts)
+      : _namedTranscript;
 
   @override
   void initState() {
@@ -189,7 +195,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     _summarySub = FreeSummarizer(apiKey: widget.settings.openRouterKey)
         .summarize(
           title: widget.lecture.title,
-          transcript: _namedTranscript,
+          transcript: _summaryInput,
           date: widget.lecture.createdAt,
           duration: widget.lecture.duration,
         )
@@ -236,7 +242,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
 
   String get _promptText => LectureNotePrompt.build(
     title: widget.lecture.title,
-    transcript: _namedTranscript,
+    transcript: _summaryInput,
     date: widget.lecture.createdAt,
     duration: widget.lecture.duration,
   );
@@ -510,10 +516,21 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 ),
             ],
           ),
-          SelectableText(
-            summary,
+          _SummaryText(
+            summary: summary,
             style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+            onPlay: _hasAudio && !_summarizing ? _playFrom : null,
           ),
+          if (_hasAudio && !_summarizing && SummaryTimes.hasTimes(summary))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '▶ の時刻を押すと、その場面の録音が流れます。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ),
           if (_usedModel != null) ...[
             const SizedBox(height: 8),
             Text(
@@ -898,6 +915,74 @@ String formatTime(Duration d) {
 }
 
 /// 要約の作り方1つ分の説明カード。説明・使い方（開閉できる）・ボタンを並べる。
+/// 要約を表示する。[12:34] の時刻は、押すとその場面から再生するボタンにする。
+class _SummaryText extends StatelessWidget {
+  final String summary;
+  final TextStyle? style;
+  final void Function(double seconds)? onPlay;
+  const _SummaryText({required this.summary, this.style, this.onPlay});
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = SummaryTimes.split(summary);
+    final scheme = Theme.of(context).colorScheme;
+    if (onPlay == null || parts.every((p) => p.seconds == null)) {
+      return SelectableText(summary, style: style);
+    }
+    return Text.rich(
+      TextSpan(
+        style: style,
+        children: [
+          for (final p in parts)
+            if (p.seconds == null)
+              TextSpan(text: p.text)
+            else
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Material(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => onPlay!(p.seconds!),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.play_arrow,
+                              size: 16,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                            Text(
+                              p.text,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: scheme.onPrimaryContainer,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SummaryMethodCard extends StatelessWidget {
   final IconData icon;
   final String title;
