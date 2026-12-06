@@ -27,6 +27,10 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // 今のスマホ（64ビットの ARM）向けだけにして小さくする。
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     // 試作版のため、署名の鍵をリポジトリに置いて固定している（オーナー了承済み）。
@@ -38,6 +42,14 @@ android {
             storePassword = "lecturenotes"
             keyAlias = "lecture-notes"
             keyPassword = "lecturenotes"
+        }
+    }
+
+    // スマホの中の AI の部品が大きいので、圧縮して入れる（アプリのファイルを小さくして、
+    // Claude アプリの添付からでもダウンロードできるようにする）。
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 
