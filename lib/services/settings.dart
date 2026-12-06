@@ -9,6 +9,8 @@ class AppSettings {
   static const _keyModel = 'deepgram_model';
   static const _keyOpenRouterKey = 'openrouter_api_key';
   static const _keyLanguage = 'meeting_language';
+  static const _keySummaryMethod = 'summary_method';
+  static const _keyLocalModel = 'local_model';
   static const defaultModel = 'nova-3';
 
   final SharedPreferences _prefs;
@@ -35,4 +37,14 @@ class AppSettings {
   String get language => _prefs.getString(_keyLanguage) ?? 'ja';
   Future<void> setLanguage(String value) =>
       _prefs.setString(_keyLanguage, value);
+
+  /// 要約の方法（auto: ①アプリで自動、app: ②AIアプリ、local: ③スマホの中）。まだ選んでいなければ null。
+  String? get summaryMethod => _prefs.getString(_keySummaryMethod);
+  Future<void> setSummaryMethod(String value) =>
+      _prefs.setString(_keySummaryMethod, value);
+
+  /// ③で使う AI（standard / precise）。
+  String get localModel => _prefs.getString(_keyLocalModel) ?? 'standard';
+  Future<void> setLocalModel(String value) =>
+      _prefs.setString(_keyLocalModel, value);
 }

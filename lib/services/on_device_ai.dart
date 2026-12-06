@@ -1,48 +1,76 @@
 import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
 
-/// スマホの中で動く AI（Google が公開している小型の AI「Gemma 4 E2B」）。
-///
-/// インターネットに文字起こしを送らずに要約できる。はじめに約2.6GBのダウンロードが要る。
-class OnDeviceAi {
-  static const name = 'Gemma 4 E2B（スマホの中）';
-  static final _variant = LiteRtLmModels.gemma4E2bIt.generic;
-  static const _idPart = 'gemma-4-E2B-it';
+import 'kanji_fix.dart';
+
+/// スマホの中で使える AI の種類。
+enum LocalModel {
+  /// Gemma 4 E2B。小さく速い。
+  standard('standard', '標準', 'Gemma 4 E2B', 'gemma-4-E2B-it'),
+
+  /// Gemma 4 E4B。大きく遅いが、日本語や漢字が少し正確。
+  precise('precise', '高精度', 'Gemma 4 E4B', 'gemma-4-E4B-it');
+
+  final String id;
+  final String label;
+  final String modelName;
+  final String _idPart;
+  const LocalModel(this.id, this.label, this.modelName, this._idPart);
+
+  LiteRtLmVariant get _variant => switch (this) {
+    LocalModel.standard => LiteRtLmModels.gemma4E2bIt.generic,
+    LocalModel.precise => LiteRtLmModels.gemma4E4bIt.generic,
+  };
 
   /// ダウンロードの大きさ（GB）。
-  static double get sizeGb => _variant.file.sizeBytes / 1e9;
+  double get sizeGb => _variant.file.sizeBytes / 1e9;
+
+  static LocalModel byId(String? id) =>
+      values.firstWhere((m) => m.id == id, orElse: () => standard);
+}
+
+/// スマホの中で動く AI（Google が公開している小型の AI「Gemma 4」）。
+///
+/// インターネットに文字起こしを送らずに要約できる。はじめに数GBのダウンロードが要る。
+class OnDeviceAi {
+  final LocalModel kind;
+  OnDeviceAi(this.kind);
+
+  String get name => '${kind.modelName}（スマホの中・${kind.label}）';
 
   static Future<void>? _init;
   static Future<void> _ready() => _init ??= FlutterEdgeAi.initialize(
     inferenceEngines: const [LiteRtLmEngine()],
   );
 
-  static Future<List<String>> _installed() async {
+  static Future<List<String>> _installed(LocalModel kind) async {
     await _ready();
     final ids = await FlutterEdgeAi.listInstalledModels();
     return [
       for (final id in ids)
-        if (id.contains(_idPart)) id,
+        if (id.contains(kind._idPart)) id,
     ];
   }
 
-  static Future<bool> isInstalled() async => (await _installed()).isNotEmpty;
+  static Future<bool> isInstalled(LocalModel kind) async =>
+      (await _installed(kind)).isNotEmpty;
 
   /// AI をダウンロードする。[onProgress] は 0〜100。
   static Future<void> download(
+    LocalModel kind,
     void Function(int percent) onProgress, {
     CancelToken? cancel,
   }) async {
     await _ready();
-    var builder = FlutterEdgeAi.installModelFromCatalog(_variant)
+    var builder = FlutterEdgeAi.installModelFromCatalog(kind._variant)
         .withProgress(onProgress);
     if (cancel != null) builder = builder.withCancelToken(cancel);
     await builder.install();
   }
 
   /// 容量を空けるため、ダウンロードした AI を消す。
-  static Future<void> remove() async {
-    for (final id in await _installed()) {
+  static Future<void> remove(LocalModel kind) async {
+    for (final id in await _installed(kind)) {
       await FlutterEdgeAi.uninstallModel(id);
     }
   }
@@ -53,9 +81,9 @@ class OnDeviceAi {
     if (_model != null) return _model!;
     await _ready();
     // すでに入っていればダウンロードせず、使う AI として選ぶだけ。
-    await FlutterEdgeAi.installModelFromCatalog(_variant).install();
+    await FlutterEdgeAi.installModelFromCatalog(kind._variant).install();
     return _model = await FlutterEdgeAi.getActiveModel(
-      defaults: _variant.runtimeDefaults,
+      defaults: kind._variant.runtimeDefaults,
       maxTokens: 4096,
       supportImage: false,
       supportAudio: false,
@@ -63,6 +91,9 @@ class OnDeviceAi {
   }
 
   /// 1回お願いして、答えの全文を返す。毎回まっさらな状態で読む。
+  ///
+  /// 漢字の書き間違いを減らすため、いちばん確かな字だけを選ばせ（topK 1）、
+  /// まざった中国語の簡体字は日本の漢字に直す。
   Future<String> generate(
     String system,
     String user, {
@@ -72,15 +103,17 @@ class OnDeviceAi {
     final model = await _open();
     final session = await model.openSession(
       systemInstruction: system,
-      temperature: 0.3,
+      temperature: 0.1,
+      topK: 1,
       maxOutputTokens: maxOutputTokens,
     );
     try {
       await session.addQueryChunk(Message.text(text: user, isUser: true));
       final buf = StringBuffer();
       await for (final token in session.getResponseAsync()) {
-        buf.write(token);
-        onToken?.call(token);
+        final fixed = KanjiFix.apply(token);
+        buf.write(fixed);
+        onToken?.call(fixed);
       }
       return buf.toString();
     } finally {

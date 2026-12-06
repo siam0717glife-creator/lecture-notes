@@ -33,11 +33,15 @@ class LocalSummarizer {
       'あなたは会議の議事録係です。会議の文字起こしの一部分から、大事な内容を日本語の箇条書きで短く書き出してください。'
       '誰が何を言ったか、決まったこと、やること（担当・期限）、数字・日付・固有名詞を残してください。'
       '行の頭の [12:34] のような時刻は、各項目の最後に [12:34] の形で残してください。'
-      '文字起こしが英語や中国語でも日本語で書いてください。文字起こしに無いことは書かないでください。';
+      '文字起こしが英語や中国語でも日本語で書いてください。中国語の簡体字は使わず、日本の漢字で書いてください。'
+      '人名・社名・専門用語は、文字起こしにある漢字をそのまま書き写してください。文字起こしに無いことは書かないでください。';
 
   static const _shrinkSystem =
       'あなたは会議の議事録係です。下のメモを、決まったこと・やること・数字・日付・固有名詞・[12:34] の時刻を残したまま、'
-      '半分くらいの長さの日本語の箇条書きにまとめ直してください。書かれていないことは足さないでください。';
+      '半分くらいの長さの日本語の箇条書きにまとめ直してください。漢字はメモにある表記をそのまま使い、中国語の簡体字は使わないでください。書かれていないことは足さないでください。';
+
+  static const _kanjiRule =
+      '・日本語の漢字を正しく使う。中国語の簡体字（议・论・时 など）は使わない。人名・社名・専門用語は、渡された文章の表記をそのまま書き写す。\n';
 
   Stream<SummaryEvent> summarize({
     required String title,
@@ -95,8 +99,8 @@ class LocalSummarizer {
         out.add(const SummaryProgress('議事録を書いています…'));
         await generate(
           isNotes
-              ? '${LectureNotePrompt.instructions}\n下にあるのは、文字起こしそのものではなく、会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。'
-              : LectureNotePrompt.instructions,
+              ? '${LectureNotePrompt.instructions}$_kanjiRule\n下にあるのは、文字起こしそのものではなく、会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。'
+              : '${LectureNotePrompt.instructions}$_kanjiRule',
           LectureNotePrompt.userMessage(
             title: title,
             transcript: material,

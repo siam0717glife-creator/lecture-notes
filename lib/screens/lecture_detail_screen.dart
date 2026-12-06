@@ -58,6 +58,35 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   CancelToken? _downloadCancel;
   OnDeviceAi? _localAi;
 
+  /// 要約の方法（auto / app / local、未選択は null）と、③で使う AI。
+  late String? _method = widget.settings.summaryMethod;
+  late LocalModel _localModel = LocalModel.byId(widget.settings.localModel);
+
+  /// 選んだ AI がダウンロード済みか調べる。
+  Future<bool> _checkLocal() async {
+    final kind = _localModel;
+    if (mounted) setState(() => _localReady = null);
+    bool ready;
+    try {
+      ready = await OnDeviceAi.isInstalled(kind);
+    } catch (_) {
+      ready = false;
+    }
+    if (mounted && kind == _localModel) setState(() => _localReady = ready);
+    return ready;
+  }
+
+  Future<void> _chooseMethod(String method) async {
+    await widget.settings.setSummaryMethod(method);
+    setState(() => _method = method);
+  }
+
+  Future<void> _chooseLocalModel(LocalModel kind) async {
+    await widget.settings.setLocalModel(kind.id);
+    setState(() => _localModel = kind);
+    await _checkLocal();
+  }
+
   /// 文字起こしの日本語訳（無ければ null）と、どちらを表示するか。
   String? _translation;
   bool _showTranslation = true;
@@ -87,10 +116,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   void initState() {
     super.initState();
     _load();
-    OnDeviceAi.isInstalled().then(
-      (v) => mounted ? setState(() => _localReady = v) : null,
-      onError: (_) => mounted ? setState(() => _localReady = false) : null,
-    );
+    _checkLocal();
   }
 
   @override
@@ -127,11 +153,13 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       _hasAudio = hasAudio;
       _translation = translation;
     });
-    // 要約がまだ無く、キーが設定済みなら、開いたときに自動で作り始める。
-    if (summary == null &&
-        transcript.trim().isNotEmpty &&
-        widget.settings.openRouterKey.isNotEmpty) {
-      _summarize();
+    // 要約がまだ無ければ、選んである方法で、開いたときに自動で作り始める。
+    if (summary == null && transcript.trim().isNotEmpty) {
+      if (_method == 'auto' && widget.settings.openRouterKey.isNotEmpty) {
+        _summarize();
+      } else if (_method == 'local' && await _checkLocal() && mounted) {
+        _summarizeLocal();
+      }
     }
     // 日本語以外の会議は、訳もまだ無ければ自動で日本語に訳す。
     if (_isForeign &&
@@ -212,9 +240,13 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   /// スマホの中の AI で要約する。
   void _summarizeLocal() {
     if ((_transcript ?? '').trim().isEmpty || _summarizing) return;
-    final ai = _localAi ??= OnDeviceAi();
+    if (_localAi?.kind != _localModel) {
+      _localAi?.close();
+      _localAi = null;
+    }
+    final ai = _localAi ??= OnDeviceAi(_localModel);
     _runSummary(
-      LocalSummarizer(ai.generate, modelName: OnDeviceAi.name).summarize(
+      LocalSummarizer(ai.generate, modelName: ai.name).summarize(
         title: widget.lecture.title,
         transcript: _summaryInput,
         date: widget.lecture.createdAt,
@@ -237,6 +269,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     });
     try {
       await OnDeviceAi.download(
+        _localModel,
         (p) => mounted ? setState(() => _downloadPercent = p) : null,
         cancel: cancel,
       );
@@ -275,7 +308,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     if (ok != true) return;
     await _localAi?.close();
     _localAi = null;
-    await OnDeviceAi.remove();
+    await OnDeviceAi.remove(_localModel);
     if (mounted) setState(() => _localReady = false);
   }
 
@@ -640,150 +673,222 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         ],
         if (!_summarizing) ...[
           Text(
-            summary.isEmpty ? '要約の作り方は3種類あります' : '要約を作り直すときは',
+            _method == null
+                ? 'どの方法で要約しますか？'
+                : summary.isEmpty
+                ? '要約の方法'
+                : '要約を作り直すときは',
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
-          _SummaryMethodCard(
-            icon: Icons.auto_awesome,
-            title: '① アプリで自動要約（おすすめ）',
-            description:
-                'このアプリの中で、無料の AI（OpenRouter）が議事録を書きます。'
-                'ボタン1つで終わり、録音後に会議を開くと自動で始まります。'
-                '無料の AI の中から日本語が得意なものを自動で選び、長い会議は分けて読むので内容が抜けにくくなっています。\n'
-                '向いている場面：ふだんの会議。\n'
-                '注意：1日に使える回数に限りがあり（50回ほど）、混んでいると失敗することがあります。'
-                '送った内容がサービス改善に使われることがあるので、社外秘の会議には②がおすすめです。',
-            howTo: [
-              const Text('【はじめに1回だけ：キーを作る】'),
-              const Text(
-                '1. パソコンかスマホで openrouter.ai を開き、右上の「Sign up」から Google アカウントで無料登録する',
+          if (_method == null) ...[
+            for (final (id, icon, title, sub) in const [
+              (
+                'auto',
+                Icons.auto_awesome,
+                '① アプリで自動要約',
+                'ネットの無料 AI。質が高い。キー登録が必要',
               ),
-              const Text('2. 登録すると下のような画面になるので、「Create API key」を押す'),
-              const _HelpImage('assets/help/openrouter_1.png'),
-              const Text('3. 入力画面で、下の絵のように選んで「Create」を押す'),
-              const Text(
-                '　・Name：好きな名前（例：gijiroku）\n'
-                '　・Expiration：「No expiration」（期限なし）\n'
-                '　・Credit limit：「No limit」（上限なし。購入しないのでお金はかかりません）',
+              (
+                'app',
+                Icons.share,
+                '② AI アプリで要約',
+                'Claude・ChatGPT などに渡して、貼り付けて保存',
               ),
-              const _HelpImage('assets/help/openrouter_2.png'),
-              const Text(
-                '4.「sk-or-v1-」で始まる長いキーが出るので、コピーする（閉じると二度と見られないので先にコピー）\n'
-                '5. パソコンで作ったときは、自分あてのメールや LINE の Keep メモでスマホに送る\n'
-                '6. このアプリの設定（一覧画面の右上の歯車）の「OpenRouter API キー（要約用）」に貼り付けて保存\n'
-                '　※「Buy credits」（購入）は押さなくて大丈夫です\n'
-                '　※コピーし忘れたときは、左のメニューの「Keys」からもう一度作れます',
+              (
+                'local',
+                Icons.phone_android,
+                '③ スマホの中の AI で要約',
+                'ネット不要で内容が外に出ない。質は少し落ちて時間がかかる',
               ),
-              const SizedBox(height: 12),
-              const Text('【毎回の使い方】'),
-              const Text(
-                '1. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
-                '2. 自動で始まらないときや、作り直したいときは下のボタンを押します\n'
-                '3. 失敗したときは、少し待ってからもう一度押すか、②の方法を使います',
-              ),
-            ],
-            actions: [
-              FilledButton.icon(
-                onPressed: _summarize,
-                icon: const Icon(Icons.auto_awesome),
-                label: Text(summary.isEmpty ? '自動で要約する' : '自動で要約し直す'),
-              ),
-              if (!hasKey)
-                Text(
-                  'まだキーが設定されていません。上の「使い方」の「はじめに1回だけ」を見てください。',
-                  style: TextStyle(color: theme.colorScheme.outline),
+            ])
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Icon(icon, color: theme.colorScheme.primary),
+                  title: Text(title),
+                  subtitle: Text(sub),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _chooseMethod(id),
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _SummaryMethodCard(
-            icon: Icons.share,
-            title: '② AI アプリで要約（予備）',
-            description:
-                'スマホに入っている AI アプリ（Claude・ChatGPT・Copilot など、無料プランで大丈夫）に文字起こしを渡して、議事録を書いてもらいます。'
-                'できあがった要約をコピーして、このアプリに貼り付けて保存します。好きな AI を選べます。\n'
-                '向いている場面：①が混んでいて失敗するとき、1日の回数を使い切ったとき、社外秘の会議、使い慣れた AI で書きたいとき。\n'
-                '注意：アプリを行き来する手間があります。AI アプリが入っていないときは、ブラウザで AI のサイトを開いて貼り付けても使えます。',
-            howTo: const [
-              Text(
-                '1. 下の「AI アプリに送る」を押す\n'
-                '2. 出てきた共有先の一覧から、使いたい AI アプリ（Claude、ChatGPT など）を選び、送信ボタンを押す\n'
-                '　※一覧に無いときは「指示と文字起こしをコピー」を押し、AI アプリやサイトの入力欄に貼り付けて送信\n'
-                '3. AI が議事録を書き終えたら、その文章を長押しして「コピー」を押す\n'
-                '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
               ),
-            ],
-            actions: [
-              OutlinedButton.icon(
-                onPressed: _shareToClaudeApp,
-                icon: const Icon(Icons.share),
-                label: const Text('AI アプリに送る'),
+            Text(
+              '選んだ方法は次の会議でも使います。あとから切り替えられます。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.outline,
               ),
-              OutlinedButton.icon(
-                onPressed: _copyPrompt,
-                icon: const Icon(Icons.copy_all),
-                label: const Text('指示と文字起こしをコピー'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _pasteSummary,
-                icon: const Icon(Icons.content_paste),
-                label: const Text('コピーした要約を貼り付けて保存'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _SummaryMethodCard(
-            icon: Icons.phone_android,
-            title: '③ スマホの中の AI で要約（お試し）',
-            description:
-                'インターネットを使わず、スマホの中で AI（Google が無料で公開している小型の AI「Gemma 4」）が議事録を書きます。'
-                'キーの登録も回数の制限もなく、会議の内容がスマホの外に出ません。\n'
-                '向いている場面：社外秘の会議、電波が無い場所、①が使えないとき。\n'
-                '注意：はじめに1回だけ約${OnDeviceAi.sizeGb.toStringAsFixed(1)}GBのダウンロードが必要です（Wi-Fi で）。'
-                'スマホで動く小さな AI なので①より要約の質は落ち、時間もかかります（1時間の会議で10〜20分ほどが目安）。'
-                '要約中はこの画面を開いたままにしてください。',
-            howTo: const [
-              Text(
-                '1.「AI をダウンロード」を押す（Wi-Fi につないで。数分〜数十分かかります）\n'
-                '2. 終わったら「スマホの中で要約する」を押す\n'
-                '3. 書き終わるまで、この画面を開いたままにする\n'
-                '※容量を空けたいときは「AI を消す」で削除できます',
-              ),
-            ],
-            actions: [
-              if (_downloadPercent != null) ...[
-                LinearProgressIndicator(value: _downloadPercent! / 100),
-                Text('ダウンロード中… $_downloadPercent%'),
-                TextButton(
-                  onPressed: () => _downloadCancel?.cancel(),
-                  child: const Text('ダウンロードをやめる'),
+            ),
+          ] else ...[
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'auto', label: Text('① 自動')),
+                ButtonSegment(value: 'app', label: Text('② AIアプリ')),
+                ButtonSegment(value: 'local', label: Text('③ スマホ内')),
+              ],
+              selected: {_method!},
+              onSelectionChanged: (v) => _chooseMethod(v.first),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_method == 'auto')
+            _SummaryMethodCard(
+              icon: Icons.auto_awesome,
+              title: '① アプリで自動要約（おすすめ）',
+              description:
+                  'このアプリの中で、無料の AI（OpenRouter）が議事録を書きます。'
+                  'ボタン1つで終わり、録音後に会議を開くと自動で始まります。'
+                  '無料の AI の中から日本語が得意なものを自動で選び、長い会議は分けて読むので内容が抜けにくくなっています。\n'
+                  '向いている場面：ふだんの会議。\n'
+                  '注意：1日に使える回数に限りがあり（50回ほど）、混んでいると失敗することがあります。'
+                  '送った内容がサービス改善に使われることがあるので、社外秘の会議には②がおすすめです。',
+              howTo: [
+                const Text('【はじめに1回だけ：キーを作る】'),
+                const Text(
+                  '1. パソコンかスマホで openrouter.ai を開き、右上の「Sign up」から Google アカウントで無料登録する',
                 ),
-              ] else if (_localReady == true) ...[
-                FilledButton.tonalIcon(
-                  onPressed: _summarizeLocal,
-                  icon: const Icon(Icons.phone_android),
-                  label: const Text('スマホの中で要約する'),
+                const Text('2. 登録すると下のような画面になるので、「Create API key」を押す'),
+                const _HelpImage('assets/help/openrouter_1.png'),
+                const Text('3. 入力画面で、下の絵のように選んで「Create」を押す'),
+                const Text(
+                  '　・Name：好きな名前（例：gijiroku）\n'
+                  '　・Expiration：「No expiration」（期限なし）\n'
+                  '　・Credit limit：「No limit」（上限なし。購入しないのでお金はかかりません）',
                 ),
-                TextButton(
-                  onPressed: _removeLocalAi,
-                  child: const Text('AI を消す（容量を空ける）'),
+                const _HelpImage('assets/help/openrouter_2.png'),
+                const Text(
+                  '4.「sk-or-v1-」で始まる長いキーが出るので、コピーする（閉じると二度と見られないので先にコピー）\n'
+                  '5. パソコンで作ったときは、自分あてのメールや LINE の Keep メモでスマホに送る\n'
+                  '6. このアプリの設定（一覧画面の右上の歯車）の「OpenRouter API キー（要約用）」に貼り付けて保存\n'
+                  '　※「Buy credits」（購入）は押さなくて大丈夫です\n'
+                  '　※コピーし忘れたときは、左のメニューの「Keys」からもう一度作れます',
                 ),
-              ] else if (_localReady == false)
-                OutlinedButton.icon(
-                  onPressed: _downloadLocalAi,
-                  icon: const Icon(Icons.download),
-                  label: Text(
-                    'AI をダウンロード（約${OnDeviceAi.sizeGb.toStringAsFixed(1)}GB）',
+                const SizedBox(height: 12),
+                const Text('【毎回の使い方】'),
+                const Text(
+                  '1. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
+                  '2. 自動で始まらないときや、作り直したいときは下のボタンを押します\n'
+                  '3. 失敗したときは、少し待ってからもう一度押すか、②の方法を使います',
+                ),
+              ],
+              actions: [
+                FilledButton.icon(
+                  onPressed: _summarize,
+                  icon: const Icon(Icons.auto_awesome),
+                  label: Text(summary.isEmpty ? '自動で要約する' : '自動で要約し直す'),
+                ),
+                if (!hasKey)
+                  Text(
+                    'まだキーが設定されていません。上の「使い方」の「はじめに1回だけ」を見てください。',
+                    style: TextStyle(color: theme.colorScheme.outline),
                   ),
-                ),
-              if (_downloadError != null)
+              ],
+            ),
+          if (_method == 'app')
+            _SummaryMethodCard(
+              icon: Icons.share,
+              title: '② AI アプリで要約（予備）',
+              description:
+                  'スマホに入っている AI アプリ（Claude・ChatGPT・Copilot など、無料プランで大丈夫）に文字起こしを渡して、議事録を書いてもらいます。'
+                  'できあがった要約をコピーして、このアプリに貼り付けて保存します。好きな AI を選べます。\n'
+                  '向いている場面：①が混んでいて失敗するとき、1日の回数を使い切ったとき、社外秘の会議、使い慣れた AI で書きたいとき。\n'
+                  '注意：アプリを行き来する手間があります。AI アプリが入っていないときは、ブラウザで AI のサイトを開いて貼り付けても使えます。',
+              howTo: const [
                 Text(
-                  _downloadError!,
-                  style: TextStyle(color: theme.colorScheme.error),
+                  '1. 下の「AI アプリに送る」を押す\n'
+                  '2. 出てきた共有先の一覧から、使いたい AI アプリ（Claude、ChatGPT など）を選び、送信ボタンを押す\n'
+                  '　※一覧に無いときは「指示と文字起こしをコピー」を押し、AI アプリやサイトの入力欄に貼り付けて送信\n'
+                  '3. AI が議事録を書き終えたら、その文章を長押しして「コピー」を押す\n'
+                  '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
                 ),
-            ],
-          ),
+              ],
+              actions: [
+                OutlinedButton.icon(
+                  onPressed: _shareToClaudeApp,
+                  icon: const Icon(Icons.share),
+                  label: const Text('AI アプリに送る'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _copyPrompt,
+                  icon: const Icon(Icons.copy_all),
+                  label: const Text('指示と文字起こしをコピー'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _pasteSummary,
+                  icon: const Icon(Icons.content_paste),
+                  label: const Text('コピーした要約を貼り付けて保存'),
+                ),
+              ],
+            ),
+          if (_method == 'local')
+            _SummaryMethodCard(
+              icon: Icons.phone_android,
+              title: '③ スマホの中の AI で要約（お試し）',
+              description:
+                  'インターネットを使わず、スマホの中で AI（Google が無料で公開している小型の AI「Gemma 4」）が議事録を書きます。'
+                  'キーの登録も回数の制限もなく、会議の内容がスマホの外に出ません。\n'
+                  '向いている場面：社外秘の会議、電波が無い場所、①が使えないとき。\n'
+                  '注意：はじめに1回だけ AI のダウンロードが必要です（Wi-Fi で。標準は約${LocalModel.standard.sizeGb.toStringAsFixed(1)}GB、高精度は約${LocalModel.precise.sizeGb.toStringAsFixed(1)}GB）。'
+                  'スマホで動く小さな AI なので①より要約の質は落ち、時間もかかります（1時間の会議で10〜20分ほどが目安）。'
+                  '要約中はこの画面を開いたままにしてください。',
+              howTo: const [
+                Text(
+                  '1.「AI をダウンロード」を押す（Wi-Fi につないで。数分〜数十分かかります）\n'
+                  '2. 終わったら「スマホの中で要約する」を押す\n'
+                  '3. 書き終わるまで、この画面を開いたままにする\n'
+                  '※容量を空けたいときは「AI を消す」で削除できます',
+                ),
+              ],
+              actions: [
+                SegmentedButton<LocalModel>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final m in LocalModel.values)
+                      ButtonSegment(value: m, label: Text(m.label)),
+                  ],
+                  selected: {_localModel},
+                  onSelectionChanged: _downloadPercent != null
+                      ? null
+                      : (v) => _chooseLocalModel(v.first),
+                ),
+                Text(
+                  _localModel == LocalModel.precise
+                      ? '高精度：漢字や日本語がより正確。時間は標準の約2倍かかり、スマホのメモリを多く使います。'
+                      : '標準：速くて軽い。漢字の間違いが気になるときは「高精度」を試してください。',
+                  style: theme.textTheme.bodySmall,
+                ),
+                if (_downloadPercent != null) ...[
+                  LinearProgressIndicator(value: _downloadPercent! / 100),
+                  Text('ダウンロード中… $_downloadPercent%'),
+                  TextButton(
+                    onPressed: () => _downloadCancel?.cancel(),
+                    child: const Text('ダウンロードをやめる'),
+                  ),
+                ] else if (_localReady == true) ...[
+                  FilledButton.tonalIcon(
+                    onPressed: _summarizeLocal,
+                    icon: const Icon(Icons.phone_android),
+                    label: const Text('スマホの中で要約する'),
+                  ),
+                  TextButton(
+                    onPressed: _removeLocalAi,
+                    child: const Text('AI を消す（容量を空ける）'),
+                  ),
+                ] else if (_localReady == false)
+                  OutlinedButton.icon(
+                    onPressed: _downloadLocalAi,
+                    icon: const Icon(Icons.download),
+                    label: Text(
+                      '${_localModel.label}の AI をダウンロード（約${_localModel.sizeGb.toStringAsFixed(1)}GB）',
+                    ),
+                  ),
+                if (_downloadError != null)
+                  Text(
+                    _downloadError!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+              ],
+            ),
         ],
       ],
     );
