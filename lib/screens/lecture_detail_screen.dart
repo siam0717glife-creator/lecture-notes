@@ -390,7 +390,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         ),
       );
     }
-    final steps = theme.textTheme.bodyMedium;
+    final hasKey = widget.settings.openRouterKey.isNotEmpty;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -404,17 +404,20 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               const SizedBox(width: 8),
               Expanded(child: Text(_progress ?? '要約を書いています…')),
             ],
-          )
-        else
+          ),
+        if (_summaryError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _summaryError!,
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ],
+        if (summary.isNotEmpty) ...[
           Row(
             children: [
-              FilledButton.icon(
-                onPressed: _summarize,
-                icon: const Icon(Icons.auto_awesome),
-                label: Text(summary.isEmpty ? '自動で要約する（無料）' : '要約を作り直す'),
-              ),
+              Text('要約', style: theme.textTheme.titleMedium),
               const Spacer(),
-              if (summary.isNotEmpty)
+              if (!_summarizing)
                 IconButton(
                   tooltip: '要約をコピー',
                   icon: const Icon(Icons.copy),
@@ -422,22 +425,6 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 ),
             ],
           ),
-        if (widget.settings.openRouterKey.isEmpty && !_summarizing) ...[
-          const SizedBox(height: 8),
-          Text(
-            '初めてのときは、設定で OpenRouter のキー（無料）を入れてください。',
-            style: TextStyle(color: theme.colorScheme.outline),
-          ),
-        ],
-        if (_summaryError != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _summaryError!,
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
-        ],
-        if (summary.isNotEmpty) ...[
-          const SizedBox(height: 16),
           SelectableText(
             summary,
             style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
@@ -451,44 +438,73 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               ),
             ),
           ],
+          const Divider(height: 32),
         ],
         if (!_summarizing) ...[
-          const SizedBox(height: 24),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('Claude アプリで要約する（予備の方法）'),
-            subtitle: const Text('無料の AI が混んでいるときなどに'),
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '1.「Claudeアプリに送る」を押し、共有先で Claude を選んで送信\n'
-                  '2. 返ってきた要約をコピー\n'
-                  '3. ここに戻り「コピーした要約を貼り付けて保存」を押す',
-                  style: steps,
+          Text(
+            summary.isEmpty ? '要約の作り方は2種類あります' : '要約を作り直すときは',
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          _SummaryMethodCard(
+            icon: Icons.auto_awesome,
+            title: '① アプリで自動要約（おすすめ）',
+            description:
+                'このアプリの中で、無料の AI（OpenRouter）が議事録を書きます。'
+                'ボタン1つで終わり、録音後に会議を開くと自動で始まります。'
+                '無料の AI の中から日本語が得意なものを自動で選び、長い会議は分けて読むので内容が抜けにくくなっています。\n'
+                '向いている場面：ふだんの会議。\n'
+                '注意：1日に使える回数に限りがあり（50回ほど）、混んでいると失敗することがあります。'
+                '送った内容がサービス改善に使われることがあるので、社外秘の会議には②がおすすめです。',
+            howTo:
+                '【はじめに1回だけ】\n'
+                '1. パソコンかスマホで openrouter.ai を開き、Google アカウントで無料登録する\n'
+                '2. 左のメニューの「Keys」→「Create API key」を押す\n'
+                '3. Name に好きな名前、Expiration は「No expiration」、Credit limit は「No limit」を選んで「Create」\n'
+                '4.「sk-or-v1-」で始まるキーをコピーし、このアプリの設定（右上の歯車）の「OpenRouter API キー（要約用）」に貼り付けて保存\n'
+                '　※「Buy credits」（購入）は押さなくて大丈夫です。お金はかかりません\n\n'
+                '【毎回の使い方】\n'
+                '1. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
+                '2. 自動で始まらないときや、作り直したいときは下のボタンを押します\n'
+                '3. 失敗したときは、少し待ってからもう一度押すか、②の方法を使います',
+            actions: [
+              FilledButton.icon(
+                onPressed: _summarize,
+                icon: const Icon(Icons.auto_awesome),
+                label: Text(summary.isEmpty ? '自動で要約する' : '自動で要約し直す'),
+              ),
+              if (!hasKey)
+                Text(
+                  'まだキーが設定されていません。上の「使い方」の「はじめに1回だけ」を見てください。',
+                  style: TextStyle(color: theme.colorScheme.outline),
                 ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SummaryMethodCard(
+            icon: Icons.share,
+            title: '② Claude アプリで要約（予備）',
+            description:
+                'スマホに入っている Claude アプリ（無料プラン）に文字起こしを渡して、議事録を書いてもらいます。'
+                'できあがった要約をコピーして、このアプリに貼り付けて保存します。\n'
+                '向いている場面：①が混んでいて失敗するとき、1日の回数を使い切ったとき、社外秘の会議。\n'
+                '注意：アプリを行き来する手間があります。Claude アプリが入っていないと使えません。',
+            howTo:
+                '1. 下の「Claude アプリに送る」を押す\n'
+                '2. 出てきた共有先の一覧から「Claude」を選び、送信ボタンを押す\n'
+                '3. Claude が議事録を書き終えたら、その文章を長押しして「コピー」を押す\n'
+                '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
+            actions: [
+              OutlinedButton.icon(
+                onPressed: _shareToClaudeApp,
+                icon: const Icon(Icons.share),
+                label: const Text('Claude アプリに送る'),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _shareToClaudeApp,
-                    icon: const Icon(Icons.share),
-                    label: const Text('Claudeアプリに送る'),
-                  ),
-                ],
+              OutlinedButton.icon(
+                onPressed: _pasteSummary,
+                icon: const Icon(Icons.content_paste),
+                label: const Text('コピーした要約を貼り付けて保存'),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _pasteSummary,
-                    icon: const Icon(Icons.content_paste),
-                    label: const Text('コピーした要約を貼り付けて保存'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
             ],
           ),
         ],
@@ -710,4 +726,71 @@ String formatTime(Duration d) {
   final m = d.inMinutes % 60;
   final sec = two(d.inSeconds % 60);
   return d.inHours > 0 ? '${d.inHours}:${two(m)}:$sec' : '$m:$sec';
+}
+
+/// 要約の作り方1つ分の説明カード。説明・使い方（開閉できる）・ボタンを並べる。
+class _SummaryMethodCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String description;
+  final String howTo;
+  final List<Widget> actions;
+  const _SummaryMethodCard({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.howTo,
+    required this.actions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              description,
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+            ),
+            Theme(
+              // 開閉部分の上下の線を消して、カードになじませる。
+              data: theme.copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                leading: const Icon(Icons.help_outline),
+                title: const Text('使い方'),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      howTo,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final a in actions) ...[
+              Align(alignment: Alignment.centerLeft, child: a),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
