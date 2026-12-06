@@ -160,14 +160,24 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         );
   }
 
-  /// 要約の指示と文字起こしを、共有メニューから Claude アプリに渡す。
-  Future<void> _shareToClaudeApp() async {
-    final text = LectureNotePrompt.build(
-      title: widget.lecture.title,
-      transcript: _namedTranscript,
-      date: widget.lecture.createdAt,
-      duration: widget.lecture.duration,
+  String get _promptText => LectureNotePrompt.build(
+    title: widget.lecture.title,
+    transcript: _namedTranscript,
+    date: widget.lecture.createdAt,
+    duration: widget.lecture.duration,
+  );
+
+  /// 共有先に無い AI でも使えるよう、指示と文字起こしをまとめてコピーする。
+  void _copyPrompt() {
+    Clipboard.setData(ClipboardData(text: _promptText));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('コピーしました。AI の入力欄に貼り付けて送信してください')),
     );
+  }
+
+  /// 要約の指示と文字起こしを、共有メニューから AI アプリに渡す。
+  Future<void> _shareToClaudeApp() async {
+    final text = _promptText;
     await SharePlus.instance.share(
       ShareParams(text: text, subject: '${widget.lecture.title} の議事録'),
     );
@@ -180,9 +190,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     if (!mounted) return;
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('コピーされた文章がありません。Claude アプリで要約をコピーしてください。'),
-        ),
+        const SnackBar(content: Text('コピーされた文章がありません。AI アプリで要約をコピーしてください。')),
       );
       return;
     }
@@ -456,17 +464,35 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 '向いている場面：ふだんの会議。\n'
                 '注意：1日に使える回数に限りがあり（50回ほど）、混んでいると失敗することがあります。'
                 '送った内容がサービス改善に使われることがあるので、社外秘の会議には②がおすすめです。',
-            howTo:
-                '【はじめに1回だけ】\n'
-                '1. パソコンかスマホで openrouter.ai を開き、Google アカウントで無料登録する\n'
-                '2. 左のメニューの「Keys」→「Create API key」を押す\n'
-                '3. Name に好きな名前、Expiration は「No expiration」、Credit limit は「No limit」を選んで「Create」\n'
-                '4.「sk-or-v1-」で始まるキーをコピーし、このアプリの設定（右上の歯車）の「OpenRouter API キー（要約用）」に貼り付けて保存\n'
-                '　※「Buy credits」（購入）は押さなくて大丈夫です。お金はかかりません\n\n'
-                '【毎回の使い方】\n'
+            howTo: [
+              const Text('【はじめに1回だけ：キーを作る】'),
+              const Text(
+                '1. パソコンかスマホで openrouter.ai を開き、右上の「Sign up」から Google アカウントで無料登録する',
+              ),
+              const Text('2. 登録すると下のような画面になるので、「Create API key」を押す'),
+              const _HelpImage('assets/help/openrouter_1.png'),
+              const Text('3. 入力画面で、下の絵のように選んで「Create」を押す'),
+              const Text(
+                '　・Name：好きな名前（例：gijiroku）\n'
+                '　・Expiration：「No expiration」（期限なし）\n'
+                '　・Credit limit：「No limit」（上限なし。購入しないのでお金はかかりません）',
+              ),
+              const _HelpImage('assets/help/openrouter_2.png'),
+              const Text(
+                '4.「sk-or-v1-」で始まる長いキーが出るので、コピーする（閉じると二度と見られないので先にコピー）\n'
+                '5. パソコンで作ったときは、自分あてのメールや LINE の Keep メモでスマホに送る\n'
+                '6. このアプリの設定（一覧画面の右上の歯車）の「OpenRouter API キー（要約用）」に貼り付けて保存\n'
+                '　※「Buy credits」（購入）は押さなくて大丈夫です\n'
+                '　※コピーし忘れたときは、左のメニューの「Keys」からもう一度作れます',
+              ),
+              const SizedBox(height: 12),
+              const Text('【毎回の使い方】'),
+              const Text(
                 '1. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
                 '2. 自動で始まらないときや、作り直したいときは下のボタンを押します\n'
                 '3. 失敗したときは、少し待ってからもう一度押すか、②の方法を使います',
+              ),
+            ],
             actions: [
               FilledButton.icon(
                 onPressed: _summarize,
@@ -483,22 +509,31 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
           const SizedBox(height: 12),
           _SummaryMethodCard(
             icon: Icons.share,
-            title: '② Claude アプリで要約（予備）',
+            title: '② AI アプリで要約（予備）',
             description:
-                'スマホに入っている Claude アプリ（無料プラン）に文字起こしを渡して、議事録を書いてもらいます。'
-                'できあがった要約をコピーして、このアプリに貼り付けて保存します。\n'
-                '向いている場面：①が混んでいて失敗するとき、1日の回数を使い切ったとき、社外秘の会議。\n'
-                '注意：アプリを行き来する手間があります。Claude アプリが入っていないと使えません。',
-            howTo:
-                '1. 下の「Claude アプリに送る」を押す\n'
-                '2. 出てきた共有先の一覧から「Claude」を選び、送信ボタンを押す\n'
-                '3. Claude が議事録を書き終えたら、その文章を長押しして「コピー」を押す\n'
+                'スマホに入っている AI アプリ（Claude・ChatGPT・Copilot など、無料プランで大丈夫）に文字起こしを渡して、議事録を書いてもらいます。'
+                'できあがった要約をコピーして、このアプリに貼り付けて保存します。好きな AI を選べます。\n'
+                '向いている場面：①が混んでいて失敗するとき、1日の回数を使い切ったとき、社外秘の会議、使い慣れた AI で書きたいとき。\n'
+                '注意：アプリを行き来する手間があります。AI アプリが入っていないときは、ブラウザで AI のサイトを開いて貼り付けても使えます。',
+            howTo: const [
+              Text(
+                '1. 下の「AI アプリに送る」を押す\n'
+                '2. 出てきた共有先の一覧から、使いたい AI アプリ（Claude、ChatGPT など）を選び、送信ボタンを押す\n'
+                '　※一覧に無いときは「指示と文字起こしをコピー」を押し、AI アプリやサイトの入力欄に貼り付けて送信\n'
+                '3. AI が議事録を書き終えたら、その文章を長押しして「コピー」を押す\n'
                 '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
+              ),
+            ],
             actions: [
               OutlinedButton.icon(
                 onPressed: _shareToClaudeApp,
                 icon: const Icon(Icons.share),
-                label: const Text('Claude アプリに送る'),
+                label: const Text('AI アプリに送る'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _copyPrompt,
+                icon: const Icon(Icons.copy_all),
+                label: const Text('指示と文字起こしをコピー'),
               ),
               OutlinedButton.icon(
                 onPressed: _pasteSummary,
@@ -733,7 +768,7 @@ class _SummaryMethodCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String description;
-  final String howTo;
+  final List<Widget> howTo;
   final List<Widget> actions;
   const _SummaryMethodCard({
     required this.icon,
@@ -773,12 +808,13 @@ class _SummaryMethodCard extends StatelessWidget {
                 childrenPadding: const EdgeInsets.only(bottom: 8),
                 leading: const Icon(Icons.help_outline),
                 title: const Text('使い方'),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      howTo,
-                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
+                  DefaultTextStyle.merge(
+                    style: const TextStyle(height: 1.6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: howTo,
                     ),
                   ),
                 ],
@@ -788,6 +824,55 @@ class _SummaryMethodCard extends StatelessWidget {
               Align(alignment: Alignment.centerLeft, child: a),
               const SizedBox(height: 8),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 使い方の説明用の画像。タップすると大きく表示し、指で拡大できる。
+class _HelpImage extends StatelessWidget {
+  final String asset;
+  const _HelpImage(this.asset);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: GestureDetector(
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (c) => Dialog(
+            insetPadding: const EdgeInsets.all(8),
+            child: Stack(
+              children: [
+                InteractiveViewer(maxScale: 5, child: Image.asset(asset)),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(c),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: Theme.of(context).dividerColor),
+              ),
+              child: Image.asset(asset),
+            ),
+            Text(
+              'タップすると大きく表示します',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       ),
