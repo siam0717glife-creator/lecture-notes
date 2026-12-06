@@ -139,7 +139,7 @@ class FreeSummarizer {
     Duration? duration,
   }) async* {
     yield const SummaryProgress('使える無料の AI を探しています…');
-    final all = await _listModels();
+    final all = await listModels();
 
     if (transcript.length <= singlePassChars) {
       final models = rankModels(all, estimateTokens(transcript));
@@ -200,7 +200,7 @@ class FreeSummarizer {
     );
   }
 
-  Future<List<dynamic>> _listModels() async {
+  Future<List<dynamic>> listModels() async {
     final client = HttpClient();
     try {
       final req = await client.getUrl(_uri('/api/v1/models'));
@@ -215,6 +215,19 @@ class FreeSummarizer {
     } finally {
       client.close();
     }
+  }
+
+  /// 候補のモデルを順に試し、答えの全文を返す（翻訳などに使う）。
+  Future<String> complete(
+    List<String> models,
+    String system,
+    String user,
+  ) async {
+    final buf = StringBuffer();
+    await for (final e in _ask(models, system, user, stream: false)) {
+      if (e is SummaryText) buf.write(e.text);
+    }
+    return buf.toString();
   }
 
   /// 候補のモデルを順に試す。混雑や回数制限なら次のモデルへ（最大4つ）。

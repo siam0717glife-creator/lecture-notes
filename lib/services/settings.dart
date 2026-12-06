@@ -8,6 +8,7 @@ class AppSettings {
   static const _keyDeepgramApiKey = 'deepgram_api_key';
   static const _keyModel = 'deepgram_model';
   static const _keyOpenRouterKey = 'openrouter_api_key';
+  static const _keyLanguage = 'meeting_language';
   static const defaultModel = 'nova-3';
 
   final SharedPreferences _prefs;
@@ -29,4 +30,9 @@ class AppSettings {
   String get openRouterKey => _prefs.getString(_keyOpenRouterKey) ?? '';
   Future<void> setOpenRouterKey(String value) =>
       _prefs.setString(_keyOpenRouterKey, value.trim());
+
+  /// 最後に選んだ会議の言語。次の録音でも最初からこれを選んでおく。
+  String get language => _prefs.getString(_keyLanguage) ?? 'ja';
+  Future<void> setLanguage(String value) =>
+      _prefs.setString(_keyLanguage, value);
 }

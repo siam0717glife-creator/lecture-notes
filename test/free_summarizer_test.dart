@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lecture_notes/services/free_summarizer.dart';
+import 'package:lecture_notes/services/transcript_translator.dart';
 
 Map<String, dynamic> model(String id, int ctx, {String price = '0'}) => {
   'id': id,
@@ -125,5 +126,57 @@ void main() {
       FreeSummarizer.describeHttpError(401, '{"error":{"message":"No auth"}}'),
       contains('API キーが正しくない'),
     );
+  });
+
+  test('翻訳の答えを番号ごとに受け取る（折り返しもつなげる）', () {
+    expect(
+      TranscriptTranslator.parseNumbered('[0] こんにちは\n[2] 予算は\n100万円です\n説明なし'),
+      {0: 'こんにちは', 2: '予算は 100万円です 説明なし'},
+    );
+  });
+
+  test('翻訳では話者名を残し、行の並びを保つ', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((req) async {
+      final res = req.response;
+      if (req.uri.path == '/api/v1/models') {
+        res.write(
+          jsonEncode({
+            'data': [model('qwen/qwen3-235b:free', 131072)],
+          }),
+        );
+      } else {
+        final body = jsonDecode(await utf8.decoder.bind(req).join());
+        final user = (body['messages'] as List).last['content'] as String;
+        expect(user, '[0] Hello.\n[1] Budget is 1M yen.\n[2] OK');
+        res.headers.contentType = ContentType(
+          'text',
+          'event-stream',
+          charset: 'utf-8',
+        );
+        res.write(
+          'data: ${jsonEncode({
+            'choices': [
+              {
+                'delta': {'content': '[0] こんにちは。\n[1] 予算は100万円です。\n[2] わかりました'},
+              },
+            ],
+          })}\n\ndata: [DONE]\n\n',
+        );
+      }
+      await res.close();
+    });
+    final t = TranscriptTranslator(
+      FreeSummarizer(
+        apiKey: 'k',
+        uri: (path) => Uri.parse('http://127.0.0.1:${server.port}$path'),
+      ),
+    );
+    final ja = await t.translate(
+      '話者1：Hello.\nBudget is 1M yen.\n話者2：OK',
+      speakerLabels: {'話者1', '話者2'},
+    );
+    expect(ja, '話者1：こんにちは。\n予算は100万円です。\n話者2：わかりました');
+    await server.close(force: true);
   });
 }

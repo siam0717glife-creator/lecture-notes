@@ -10,6 +10,7 @@ import 'screens/recording_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/background_recording.dart';
 import 'services/backup.dart';
+import 'services/languages.dart';
 import 'services/lecture_store.dart';
 import 'services/settings.dart';
 
@@ -138,14 +139,18 @@ class _HomeScreenState extends State<HomeScreen> {
       if (widget.settings.deepgramApiKey.isEmpty) return;
     }
     if (!mounted) return;
-    final title = await _askTitle();
-    if (title == null || !mounted) return;
+    final answer = await _askTitle();
+    if (answer == null || !mounted) return;
+    final (title, language) = answer;
+    await widget.settings.setLanguage(language);
+    if (!mounted) return;
     final saved = await Navigator.of(context).push<Lecture>(
       MaterialPageRoute(
         builder: (_) => RecordingScreen(
           store: widget.store,
           settings: widget.settings,
           title: title,
+          language: language,
         ),
       ),
     );
@@ -240,30 +245,56 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<String?> _askTitle() {
+  /// 会議名と話す言語を聞く。
+  Future<(String, String)?> _askTitle() {
     final now = DateTime.now();
     final controller = TextEditingController(
       text:
           '${now.month}/${now.day} ${now.hour}:${now.minute.toString().padLeft(2, '0')} の会議',
     );
-    return showDialog<String>(
+    var language = widget.settings.language;
+    return showDialog<(String, String)>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('会議名'),
-        content: TextField(controller: controller, autofocus: true),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('やめる'),
+      builder: (c) => StatefulBuilder(
+        builder: (c, setDialog) => AlertDialog(
+          title: const Text('会議名'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: controller, autofocus: true),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: language,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: '話す言語',
+                  helperText: '日本語以外でも、要約と翻訳は日本語で作れます',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final l in MeetingLanguage.all)
+                    DropdownMenuItem(value: l.code, child: Text(l.label)),
+                ],
+                onChanged: (v) => setDialog(() => language = v ?? 'ja'),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              c,
-              controller.text.trim().isEmpty ? '無題の会議' : controller.text.trim(),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('やめる'),
             ),
-            child: const Text('録音を始める'),
-          ),
-        ],
+            FilledButton(
+              onPressed: () => Navigator.pop(c, (
+                controller.text.trim().isEmpty
+                    ? '無題の会議'
+                    : controller.text.trim(),
+                language,
+              )),
+              child: const Text('録音を始める'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -11,12 +11,16 @@ class Lecture {
   final Duration duration;
   final Directory dir;
 
+  /// 話した言語（Deepgram の言語コード。例: ja, en, zh-CN）。
+  final String language;
+
   Lecture({
     required this.id,
     required this.title,
     required this.createdAt,
     required this.duration,
     required this.dir,
+    this.language = 'ja',
   });
 
   File get transcriptFile => File('${dir.path}/transcript.txt');
@@ -26,11 +30,15 @@ class Lecture {
   File get speakersFile => File('${dir.path}/speakers.json');
   File get lineStartsFile => File('${dir.path}/lines.json');
 
+  /// 文字起こしの日本語訳（行は元の文字起こしと同じ並び）。
+  File get translationFile => File('${dir.path}/transcript_ja.txt');
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'createdAt': createdAt.toIso8601String(),
     'durationSeconds': duration.inSeconds,
+    'language': language,
   };
 
   static Lecture fromJson(Map<String, dynamic> json, Directory dir) => Lecture(
@@ -39,6 +47,7 @@ class Lecture {
     createdAt: DateTime.parse(json['createdAt'] as String),
     duration: Duration(seconds: json['durationSeconds'] as int? ?? 0),
     dir: dir,
+    language: json['language'] as String? ?? 'ja',
   );
 }
 
@@ -55,7 +64,11 @@ class LectureStore {
   }
 
   /// 録音を始めるときに、新しい会議のフォルダを作る。
-  Future<Lecture> create({required String title, DateTime? now}) async {
+  Future<Lecture> create({
+    required String title,
+    DateTime? now,
+    String language = 'ja',
+  }) async {
     final at = now ?? DateTime.now();
     final id = at.millisecondsSinceEpoch.toString();
     final dir = Directory('${root.path}/$id');
@@ -66,6 +79,7 @@ class LectureStore {
       createdAt: at,
       duration: Duration.zero,
       dir: dir,
+      language: language,
     );
     await save(lecture, transcript: '');
     return lecture;
@@ -83,6 +97,7 @@ class LectureStore {
       createdAt: lecture.createdAt,
       duration: duration ?? lecture.duration,
       dir: lecture.dir,
+      language: lecture.language,
     );
     await updated.transcriptFile.writeAsString(transcript);
     if (lineStarts != null) {
@@ -123,6 +138,21 @@ class LectureStore {
 
   Future<void> saveSummary(Lecture lecture, String summary) =>
       lecture.summaryFile.writeAsString(summary);
+
+  Future<String?> readTranslation(Lecture lecture) async =>
+      await lecture.translationFile.exists()
+      ? lecture.translationFile.readAsString()
+      : null;
+
+  Future<void> saveTranslation(Lecture lecture, String? text) async {
+    if (text == null) {
+      if (await lecture.translationFile.exists()) {
+        await lecture.translationFile.delete();
+      }
+    } else {
+      await lecture.translationFile.writeAsString(text);
+    }
+  }
 
   /// 文字起こしの各行を話し始めた時刻（秒）。記録が無い会議は null。
   Future<List<double?>?> readLineStarts(Lecture lecture) async {

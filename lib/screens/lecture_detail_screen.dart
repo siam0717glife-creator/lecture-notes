@@ -6,11 +6,13 @@ import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../services/free_summarizer.dart';
+import '../services/languages.dart';
 import '../services/lecture_note_prompt.dart';
 import '../services/lecture_store.dart';
 import '../services/speaker_names.dart';
 import '../services/settings.dart';
 import '../services/transcript_edit.dart';
+import '../services/transcript_translator.dart';
 import 'settings_screen.dart';
 
 /// 保存した会議の要約と文字起こし全文を表示する画面。
@@ -45,6 +47,23 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   String? _summaryError;
   StreamSubscription<SummaryEvent>? _summarySub;
 
+  /// 文字起こしの日本語訳（無ければ null）と、どちらを表示するか。
+  String? _translation;
+  bool _showTranslation = true;
+  bool _translating = false;
+  String? _translateProgress;
+  String? _translateError;
+
+  bool get _isForeign => MeetingLanguage.isForeign(widget.lecture.language);
+
+  /// 訳が今の文字起こしと行の並びが合っているときだけ使う。
+  String? get _validTranslation {
+    final t = _translation;
+    final raw = _transcript ?? '';
+    if (t == null || raw.isEmpty) return null;
+    return t.split('\n').length == raw.split('\n').length ? t : null;
+  }
+
   /// 話者の名前を置き換えた文字起こし。
   String get _namedTranscript => SpeakerNames.apply(_transcript ?? '', _names);
 
@@ -66,6 +85,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final summary = await widget.store.readSummary(widget.lecture);
     final names = await widget.store.readSpeakerNames(widget.lecture);
     final starts = await widget.store.readLineStarts(widget.lecture);
+    final translation = await widget.store.readTranslation(widget.lecture);
     var hasAudio = false;
     final audio = widget.lecture.audioFile;
     if (await audio.exists() && await audio.length() > 44) {
@@ -83,12 +103,66 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       _names = names;
       _lineStarts = starts;
       _hasAudio = hasAudio;
+      _translation = translation;
     });
     // 要約がまだ無く、キーが設定済みなら、開いたときに自動で作り始める。
     if (summary == null &&
         transcript.trim().isNotEmpty &&
         widget.settings.openRouterKey.isNotEmpty) {
       _summarize();
+    }
+    // 日本語以外の会議は、訳もまだ無ければ自動で日本語に訳す。
+    if (_isForeign &&
+        translation == null &&
+        transcript.trim().isNotEmpty &&
+        widget.settings.openRouterKey.isNotEmpty) {
+      _translate();
+    }
+  }
+
+  /// 文字起こしを無料の AI で日本語に訳して保存する。
+  Future<void> _translate() async {
+    if (_translating || (_transcript ?? '').trim().isEmpty) return;
+    if (widget.settings.openRouterKey.isEmpty) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SettingsScreen(settings: widget.settings),
+        ),
+      );
+      if (!mounted || widget.settings.openRouterKey.isEmpty) return;
+    }
+    setState(() {
+      _translating = true;
+      _translateError = null;
+      _translateProgress = '日本語に訳しています…';
+    });
+    try {
+      final raw = _transcript ?? '';
+      final ja =
+          await TranscriptTranslator(
+            FreeSummarizer(apiKey: widget.settings.openRouterKey),
+          ).translate(
+            raw,
+            speakerLabels: SpeakerNames.find(raw).toSet(),
+            onProgress: (done, total) {
+              if (mounted && total > 1) {
+                setState(
+                  () => _translateProgress = '日本語に訳しています…（$done / $total）',
+                );
+              }
+            },
+          );
+      await widget.store.saveTranslation(widget.lecture, ja);
+      if (mounted) {
+        setState(() {
+          _translation = ja;
+          _showTranslation = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _translateError = e.toString());
+    } finally {
+      if (mounted) setState(() => _translating = false);
     }
   }
 
@@ -242,10 +316,13 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       transcript: edited.transcript,
       lineStarts: edited.starts,
     );
+    // 原文を直したので、古い訳は消す（もう一度訳せる）。
+    await widget.store.saveTranslation(widget.lecture, null);
     if (mounted) {
       setState(() {
         _transcript = edited.transcript;
         _lineStarts = edited.starts;
+        _translation = null;
       });
     }
   }
@@ -549,7 +626,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
 
   Widget _buildTranscript() {
     final theme = Theme.of(context);
-    final text = _namedTranscript;
+    final translation = _validTranslation;
+    final showJa = translation != null && _showTranslation;
+    final text = showJa
+        ? SpeakerNames.apply(translation, _names)
+        : _namedTranscript;
     final hasSpeakers = SpeakerNames.find(_transcript ?? '').isNotEmpty;
     final lines = text.isEmpty ? <String>[] : text.split('\n');
     // 時刻の記録が行と合っていれば、行をタップして再生できる。
@@ -585,6 +666,53 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                   ),
               ],
             ),
+            if (_isForeign || translation != null) ...[
+              Text(
+                '話した言語：${MeetingLanguage.labelOf(widget.lecture.language)}',
+                style: TextStyle(color: theme.colorScheme.outline),
+              ),
+              const SizedBox(height: 8),
+              if (translation != null)
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('日本語訳')),
+                    ButtonSegment(value: false, label: Text('原文')),
+                  ],
+                  selected: {_showTranslation},
+                  onSelectionChanged: (v) =>
+                      setState(() => _showTranslation = v.first),
+                ),
+              if (_translating)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_translateProgress ?? '')),
+                    ],
+                  ),
+                )
+              else if (text.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.translate),
+                    label: Text(
+                      translation == null ? '日本語に訳す（無料の AI）' : '訳し直す',
+                    ),
+                    onPressed: _translate,
+                  ),
+                ),
+              if (_translateError != null)
+                Text(
+                  _translateError!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+            ],
             if (hasSpeakers)
               Align(
                 alignment: Alignment.centerLeft,
@@ -598,7 +726,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  canJump
+                  showJa
+                      ? (canJump
+                            ? '文をタップすると、その発言から再生します。文を直すときは「原文」に切り替えてください。'
+                            : '文を直すときは「原文」に切り替えてください。')
+                      : canJump
                       ? '文をタップするとその発言から再生、長押しすると文を直せます。'
                       : '文をタップすると、聞き間違いを直せます。',
                   style: TextStyle(color: theme.colorScheme.outline),
@@ -612,8 +744,10 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 playing: i == current,
                 onTap: canJump && starts[i] != null
                     ? () => _playFrom(starts[i]!)
+                    : showJa
+                    ? null
                     : () => _editLine(i),
-                onLongPress: () => _editLine(i),
+                onLongPress: showJa ? null : () => _editLine(i),
               ),
           ],
         );

@@ -17,12 +17,14 @@ class RecordingScreen extends StatefulWidget {
   final LectureStore store;
   final AppSettings settings;
   final String title;
+  final String language;
 
   const RecordingScreen({
     super.key,
     required this.store,
     required this.settings,
     required this.title,
+    this.language = 'ja',
   });
 
   @override
@@ -70,7 +72,10 @@ class _RecordingScreenState extends State<RecordingScreen>
       if (!await _recorder.hasPermission()) {
         throw 'マイクの使用が許可されていません。スマホの設定でこのアプリのマイクを許可してください。';
       }
-      final lecture = await widget.store.create(title: widget.title);
+      final lecture = await widget.store.create(
+        title: widget.title,
+        language: widget.language,
+      );
       _lecture = lecture;
 
       final wav = WavWriter(
@@ -83,6 +88,7 @@ class _RecordingScreenState extends State<RecordingScreen>
       final transcriber = DeepgramTranscriber(
         apiKey: widget.settings.deepgramApiKey,
         model: widget.settings.model,
+        language: widget.language,
       );
       _eventSub = transcriber.events.listen(_onTranscript, onError: _onError);
       _connectionSub = transcriber.connection.listen(_onConnection);
