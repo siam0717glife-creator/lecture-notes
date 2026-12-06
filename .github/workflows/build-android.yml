@@ -2,7 +2,7 @@ name: Android アプリを作る
 
 on:
   push:
-    branches: [main]
+    branches: [main, on-device-ai]
   pull_request:
   workflow_dispatch:
 
@@ -42,5 +42,15 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest lecture-notes.apk lecture-notes.zip --title "講義録 最新版" \
             --notes "スマホでこのページを開き、lecture-notes.apk をタップしてインストールしてください。（${GITHUB_SHA::7}）"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # スマホの中の AI のお試し版は、最新版とは別のページに置く
+      - name: お試し版としてダウンロードページに置く
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/on-device-ai'
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk lecture-notes-ai.apk
+          gh release delete on-device-ai --yes --cleanup-tag || true
+          gh release create on-device-ai lecture-notes-ai.apk --prerelease --title "議事録 スマホの中の AI お試し版" \
+            --notes "要約の③「スマホの中の AI で要約」が入ったお試し版です。lecture-notes-ai.apk をダウンロードしてインストールしてください。（${GITHUB_SHA::7}）"
         env:
           GH_TOKEN: ${{ github.token }}
