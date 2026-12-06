@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_edge_ai/flutter_edge_ai.dart' show CancelToken;
 import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -10,8 +9,6 @@ import '../services/free_summarizer.dart';
 import '../services/languages.dart';
 import '../services/lecture_note_prompt.dart';
 import '../services/lecture_store.dart';
-import '../services/local_summarizer.dart';
-import '../services/on_device_ai.dart';
 import '../services/speaker_names.dart';
 import '../services/summary_times.dart';
 import '../services/settings.dart';
@@ -51,13 +48,6 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   String? _summaryError;
   StreamSubscription<SummaryEvent>? _summarySub;
 
-  /// スマホの中の AI。入っているか（調べ中は null）と、ダウンロードの様子。
-  bool? _localReady;
-  int? _downloadPercent;
-  String? _downloadError;
-  CancelToken? _downloadCancel;
-  OnDeviceAi? _localAi;
-
   /// 文字起こしの日本語訳（無ければ null）と、どちらを表示するか。
   String? _translation;
   bool _showTranslation = true;
@@ -87,17 +77,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   void initState() {
     super.initState();
     _load();
-    OnDeviceAi.isInstalled().then(
-      (v) => mounted ? setState(() => _localReady = v) : null,
-      onError: (_) => mounted ? setState(() => _localReady = false) : null,
-    );
   }
 
   @override
   void dispose() {
     _summarySub?.cancel();
-    _downloadCancel?.cancel();
-    _localAi?.close();
     _player.dispose();
     super.dispose();
   }
@@ -199,91 +183,6 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       );
       if (!mounted || widget.settings.openRouterKey.isEmpty) return;
     }
-    _runSummary(
-      FreeSummarizer(apiKey: widget.settings.openRouterKey).summarize(
-        title: widget.lecture.title,
-        transcript: _summaryInput,
-        date: widget.lecture.createdAt,
-        duration: widget.lecture.duration,
-      ),
-    );
-  }
-
-  /// スマホの中の AI で要約する。
-  void _summarizeLocal() {
-    if ((_transcript ?? '').trim().isEmpty || _summarizing) return;
-    final ai = _localAi ??= OnDeviceAi();
-    _runSummary(
-      LocalSummarizer(ai.generate, modelName: OnDeviceAi.name).summarize(
-        title: widget.lecture.title,
-        transcript: _summaryInput,
-        date: widget.lecture.createdAt,
-        duration: widget.lecture.duration,
-      ),
-      onFinished: () async {
-        // メモリを多く使うので、終わったら閉じる。
-        await ai.close();
-        if (identical(_localAi, ai)) _localAi = null;
-      },
-    );
-  }
-
-  Future<void> _downloadLocalAi() async {
-    final cancel = CancelToken();
-    setState(() {
-      _downloadCancel = cancel;
-      _downloadPercent = 0;
-      _downloadError = null;
-    });
-    try {
-      await OnDeviceAi.download(
-        (p) => mounted ? setState(() => _downloadPercent = p) : null,
-        cancel: cancel,
-      );
-      if (mounted) setState(() => _localReady = true);
-    } catch (e) {
-      if (mounted && !cancel.isCancelled) {
-        setState(() => _downloadError = 'ダウンロードできませんでした: $e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _downloadPercent = null;
-          _downloadCancel = null;
-        });
-      }
-    }
-  }
-
-  Future<void> _removeLocalAi() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        content: const Text('スマホの中の AI を消して、容量を空けますか？\n使うときはもう一度ダウンロードが必要です。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('やめる'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('消す'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await _localAi?.close();
-    _localAi = null;
-    await OnDeviceAi.remove();
-    if (mounted) setState(() => _localReady = false);
-  }
-
-  /// 要約の流れを受け取り、画面に出して、終わったら保存する。
-  void _runSummary(
-    Stream<SummaryEvent> events, {
-    Future<void> Function()? onFinished,
-  }) {
     final previous = _summary;
     final buffer = StringBuffer();
     setState(() {
@@ -293,47 +192,52 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       _usedModel = null;
       _summary = '';
     });
-    _summarySub = events.listen(
-      (e) {
-        if (!mounted) return;
-        setState(() {
-          switch (e) {
-            case SummaryProgress(:final message):
-              _progress = message;
-            case SummaryModel(:final model):
-              _usedModel = model;
-            case SummaryText(:final text):
-              buffer.write(text);
-              _summary = buffer.toString();
-          }
-        });
-      },
-      onError: (Object e) {
-        // 途中までの要約は不完全なので保存せず、前の要約に戻す。
-        onFinished?.call();
-        if (!mounted) return;
-        setState(() {
-          _summarizing = false;
-          _summaryError = e.toString();
-          _summary = previous;
-        });
-      },
-      onDone: () async {
-        await onFinished?.call();
-        final text = buffer.toString().trim();
-        if (text.isNotEmpty) {
-          await widget.store.saveSummary(widget.lecture, text);
-        }
-        if (mounted) {
-          setState(() {
-            _summarizing = false;
-            _summary = text.isEmpty ? previous : text;
-            if (text.isEmpty) _summaryError = '要約が空でした。もう一度試してください。';
-          });
-        }
-      },
-      cancelOnError: true,
-    );
+    _summarySub = FreeSummarizer(apiKey: widget.settings.openRouterKey)
+        .summarize(
+          title: widget.lecture.title,
+          transcript: _summaryInput,
+          date: widget.lecture.createdAt,
+          duration: widget.lecture.duration,
+        )
+        .listen(
+          (e) {
+            if (!mounted) return;
+            setState(() {
+              switch (e) {
+                case SummaryProgress(:final message):
+                  _progress = message;
+                case SummaryModel(:final model):
+                  _usedModel = model;
+                case SummaryText(:final text):
+                  buffer.write(text);
+                  _summary = buffer.toString();
+              }
+            });
+          },
+          onError: (Object e) {
+            // 途中までの要約は不完全なので保存せず、前の要約に戻す。
+            if (!mounted) return;
+            setState(() {
+              _summarizing = false;
+              _summaryError = e.toString();
+              _summary = previous;
+            });
+          },
+          onDone: () async {
+            final text = buffer.toString().trim();
+            if (text.isNotEmpty) {
+              await widget.store.saveSummary(widget.lecture, text);
+            }
+            if (mounted) {
+              setState(() {
+                _summarizing = false;
+                _summary = text.isEmpty ? previous : text;
+                if (text.isEmpty) _summaryError = '要約が空でした。もう一度試してください。';
+              });
+            }
+          },
+          cancelOnError: true,
+        );
   }
 
   String get _promptText => LectureNotePrompt.build(
@@ -640,7 +544,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         ],
         if (!_summarizing) ...[
           Text(
-            summary.isEmpty ? '要約の作り方は3種類あります' : '要約を作り直すときは',
+            summary.isEmpty ? '要約の作り方は2種類あります' : '要約を作り直すときは',
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -730,58 +634,6 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 icon: const Icon(Icons.content_paste),
                 label: const Text('コピーした要約を貼り付けて保存'),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _SummaryMethodCard(
-            icon: Icons.phone_android,
-            title: '③ スマホの中の AI で要約（お試し）',
-            description:
-                'インターネットを使わず、スマホの中で AI（Google が無料で公開している小型の AI「Gemma 4」）が議事録を書きます。'
-                'キーの登録も回数の制限もなく、会議の内容がスマホの外に出ません。\n'
-                '向いている場面：社外秘の会議、電波が無い場所、①が使えないとき。\n'
-                '注意：はじめに1回だけ約${OnDeviceAi.sizeGb.toStringAsFixed(1)}GBのダウンロードが必要です（Wi-Fi で）。'
-                'スマホで動く小さな AI なので①より要約の質は落ち、時間もかかります（1時間の会議で10〜20分ほどが目安）。'
-                '要約中はこの画面を開いたままにしてください。',
-            howTo: const [
-              Text(
-                '1.「AI をダウンロード」を押す（Wi-Fi につないで。数分〜数十分かかります）\n'
-                '2. 終わったら「スマホの中で要約する」を押す\n'
-                '3. 書き終わるまで、この画面を開いたままにする\n'
-                '※容量を空けたいときは「AI を消す」で削除できます',
-              ),
-            ],
-            actions: [
-              if (_downloadPercent != null) ...[
-                LinearProgressIndicator(value: _downloadPercent! / 100),
-                Text('ダウンロード中… $_downloadPercent%'),
-                TextButton(
-                  onPressed: () => _downloadCancel?.cancel(),
-                  child: const Text('ダウンロードをやめる'),
-                ),
-              ] else if (_localReady == true) ...[
-                FilledButton.tonalIcon(
-                  onPressed: _summarizeLocal,
-                  icon: const Icon(Icons.phone_android),
-                  label: const Text('スマホの中で要約する'),
-                ),
-                TextButton(
-                  onPressed: _removeLocalAi,
-                  child: const Text('AI を消す（容量を空ける）'),
-                ),
-              ] else if (_localReady == false)
-                OutlinedButton.icon(
-                  onPressed: _downloadLocalAi,
-                  icon: const Icon(Icons.download),
-                  label: Text(
-                    'AI をダウンロード（約${OnDeviceAi.sizeGb.toStringAsFixed(1)}GB）',
-                  ),
-                ),
-              if (_downloadError != null)
-                Text(
-                  _downloadError!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
             ],
           ),
         ],
