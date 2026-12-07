@@ -7,9 +7,9 @@
 //   DEEPGRAM_API_KEY   … Deepgram のキー（Secret）
 //   OPENROUTER_API_KEY … OpenRouter のキー（Secret）
 //   INVITE_CODES       … 使ってよい招待コード。カンマ区切り（例: abc123,tanaka-7k2）（Secret）
-//   SUMMARY_MODELS     … 要約に使う AI。カンマ区切りで、前から順に試す（省略可）
-
-const DEFAULT_MODELS = 'anthropic/claude-haiku-4.5,deepseek/deepseek-chat-v3.1,openai/gpt-4o-mini';
+//   SUMMARY_MODELS     … （省略可）有料の AI を使うときだけ入れる。カンマ区切りで、前から順に試す
+//                        例: anthropic/claude-haiku-4.5,deepseek/deepseek-chat-v3.1
+//                        入れなければ、無料の AI をアプリが選んで使う（お金はかからない）
 
 export default {
   async fetch(request, env) {
@@ -26,7 +26,15 @@ export default {
         return deepgramToken(env);
       }
       if (request.method === 'GET' && url.pathname === '/api/v1/models') {
-        // アプリは AI の一覧から選ぶ作りなので、「サーバーにおまかせ」を1つだけ返す。
+        if (!paidModels(env)) {
+          // 無料で使うとき: OpenRouter の一覧をそのまま返し、アプリが無料の AI を選ぶ。
+          const res = await fetch('https://openrouter.ai/api/v1/models');
+          return new Response(res.body, {
+            status: res.status,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        // 有料の AI を使うとき: 「サーバーにおまかせ」を1つだけ返す。
         return json({
           data: [{
             id: 'server',
@@ -45,6 +53,12 @@ export default {
     }
   },
 };
+
+/** 有料の AI を使う設定なら、その一覧。無料で使うなら null。 */
+function paidModels(env) {
+  const list = (env.SUMMARY_MODELS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : null;
+}
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -89,9 +103,14 @@ async function chat(request, env, code) {
     return json({ error: { message: 'サーバーに OpenRouter のキーが保存されていません。' } }, 500);
   }
   const body = await request.json();
-  const models = (env.SUMMARY_MODELS || DEFAULT_MODELS).split(',').map((s) => s.trim()).filter(Boolean);
-  delete body.model;
-  body.models = models.slice(0, 3); // 1つ目が使えなければ、OpenRouter が次を自動で試す
+  const models = paidModels(env);
+  if (models) {
+    delete body.model;
+    body.models = models.slice(0, 3); // 1つ目が使えなければ、OpenRouter が次を自動で試す
+  } else if (typeof body.model !== 'string' || !body.model.endsWith(':free')) {
+    // 無料で使う設定なのに有料の AI が指定されたら断る（知らないうちにお金がかからないように）。
+    return json({ error: { message: 'サーバーは無料の AI だけを使う設定です。' } }, 400);
+  }
   body.max_tokens = Math.min(Number(body.max_tokens) || 4000, 8000);
   body.user = code; // 使いすぎを OpenRouter の画面で確かめられるよう、コードごとに記録する
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
