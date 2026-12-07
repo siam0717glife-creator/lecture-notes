@@ -214,10 +214,16 @@ class FreeSummarizer {
     final client = HttpClient();
     try {
       final req = await client.getUrl(_uri('/api/v1/models'));
+      // サーバー経由のときは招待コードが要る（OpenRouter はキーがあっても問題ない）。
+      if (apiKey.isNotEmpty) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
+      }
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) {
-        throw SummarizeException('AI の一覧を取れませんでした（エラー ${res.statusCode}）。');
+        throw SummarizeException(
+          'AI の一覧を取れませんでした（${describeHttpError(res.statusCode, body)}）。',
+        );
       }
       return (jsonDecode(body) as Map)['data'] as List? ?? const [];
     } on SocketException {
