@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'lecture_note_prompt.dart';
+import 'settings.dart';
 
 /// 要約の途中経過。画面に出す。
 sealed class SummaryEvent {
@@ -74,6 +75,15 @@ class FreeSummarizer {
 
   FreeSummarizer({required this.apiKey, Uri Function(String path)? uri})
     : _uri = uri ?? ((path) => Uri.https(host, path));
+
+  /// 設定に合わせて作る。中継サーバーがあれば、招待コードでサーバーにつなぐ。
+  /// サーバーは OpenRouter と同じ形で答えるので、ほかの処理はそのまま使える。
+  factory FreeSummarizer.fromSettings(AppSettings s) => s.useServer
+      ? FreeSummarizer(
+          apiKey: s.inviteCode,
+          uri: (path) => Uri.parse('${s.serverUrl}$path'),
+        )
+      : FreeSummarizer(apiKey: s.openRouterKey);
 
   /// 無料モデルの一覧から、使う順に並べた候補を返す。
   ///

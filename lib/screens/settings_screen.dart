@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/server_client.dart';
 import '../services/settings.dart';
 import 'background_help.dart';
 
@@ -18,6 +19,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final _orKey = TextEditingController(
     text: widget.settings.openRouterKey,
   );
+  late final _server = TextEditingController(text: widget.settings.serverUrl);
+  late final _invite = TextEditingController(text: widget.settings.inviteCode);
+  String? _checkResult;
+  bool _checking = false;
   bool _hidden = true;
   bool _orHidden = true;
 
@@ -26,6 +31,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _key.dispose();
     _model.dispose();
     _orKey.dispose();
+    _server.dispose();
+    _invite.dispose();
     super.dispose();
   }
 
@@ -33,7 +40,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.settings.setDeepgramApiKey(_key.text);
     await widget.settings.setModel(_model.text);
     await widget.settings.setOpenRouterKey(_orKey.text);
+    await widget.settings.setServerUrl(_server.text);
+    await widget.settings.setInviteCode(_invite.text);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  /// サーバーにつながるか、招待コードが正しいかを確かめる。
+  Future<void> _check() async {
+    await widget.settings.setServerUrl(_server.text);
+    await widget.settings.setInviteCode(_invite.text);
+    setState(() {
+      _checking = true;
+      _checkResult = null;
+    });
+    String result;
+    try {
+      await ServerClient(
+        widget.settings.serverUrl,
+        widget.settings.inviteCode,
+      ).check();
+      result = 'つながりました。キーなしで文字起こしと要約が使えます。';
+    } catch (e) {
+      result = '$e';
+    }
+    if (mounted) {
+      setState(() {
+        _checking = false;
+        _checkResult = result;
+        _server.text = widget.settings.serverUrl;
+      });
+    }
   }
 
   @override
@@ -43,6 +79,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text(
+            'サーバーにつなぐ（キー不要）',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'サーバーのアドレスと招待コードを入れると、下のキーを入れなくても文字起こしと要約（①）が使えます。'
+            '両方入っているときは、サーバーを使います。',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _server,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'サーバーのアドレス',
+              hintText: 'https://gijiroku-server.○○.workers.dev',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _invite,
+            decoration: const InputDecoration(
+              labelText: '招待コード',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              onPressed: _checking ? null : _check,
+              child: Text(_checking ? '確かめています…' : 'つながるか確かめる'),
+            ),
+          ),
+          if (_checkResult != null) Text(_checkResult!),
+          const Divider(height: 48),
+          Text('自分のキーを使う', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
           const Text(
             '文字起こしには Deepgram の音声認識を使います。'
             'deepgram.com で無料登録し、作成した API キーを貼り付けてください。',

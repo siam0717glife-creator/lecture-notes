@@ -134,9 +134,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _startRecording() async {
-    if (widget.settings.deepgramApiKey.isEmpty) {
+    if (!widget.settings.canTranscribe) {
       await _openSettings();
-      if (widget.settings.deepgramApiKey.isEmpty) return;
+      if (!widget.settings.canTranscribe) return;
     }
     if (!mounted) return;
     final answer = await _askTitle();

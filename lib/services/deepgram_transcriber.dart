@@ -51,8 +51,13 @@ class DeepgramTranscriber {
   /// テスト用に接続先を差し替えるとき指定する。
   final Uri? endpoint;
 
+  /// つなぐたびに合い鍵をもらう関数（中継サーバーを使うとき）。
+  /// 指定があれば apiKey の代わりにこれを使う。
+  final Future<String> Function()? fetchToken;
+
   DeepgramTranscriber({
-    required this.apiKey,
+    this.apiKey = '',
+    this.fetchToken,
     this.model = 'nova-3',
     this.language = 'ja',
     this.endpoint,
@@ -116,9 +121,12 @@ class DeepgramTranscriber {
   }
 
   Future<void> _open() async {
+    final auth = fetchToken != null
+        ? 'Bearer ${await fetchToken!()}'
+        : 'Token $apiKey';
     final channel = IOWebSocketChannel.connect(
       endpoint ?? buildUri(model: model, language: language),
-      headers: {HttpHeaders.authorizationHeader: 'Token $apiKey'},
+      headers: {HttpHeaders.authorizationHeader: auth},
       // 電波が切れたことに早く気づけるよう、定期的に相手の応答を確かめる。
       pingInterval: const Duration(seconds: 5),
     );

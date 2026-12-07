@@ -155,7 +155,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     });
     // 要約がまだ無ければ、選んである方法で、開いたときに自動で作り始める。
     if (summary == null && transcript.trim().isNotEmpty) {
-      if (_method == 'auto' && widget.settings.openRouterKey.isNotEmpty) {
+      if (_method == 'auto' && widget.settings.canSummarize) {
         _summarize();
       } else if (_method == 'local' && await _checkLocal() && mounted) {
         _summarizeLocal();
@@ -165,7 +165,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     if (_isForeign &&
         translation == null &&
         transcript.trim().isNotEmpty &&
-        widget.settings.openRouterKey.isNotEmpty) {
+        widget.settings.canSummarize) {
       _translate();
     }
   }
@@ -173,13 +173,13 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   /// 文字起こしを無料の AI で日本語に訳して保存する。
   Future<void> _translate() async {
     if (_translating || (_transcript ?? '').trim().isEmpty) return;
-    if (widget.settings.openRouterKey.isEmpty) {
+    if (!widget.settings.canSummarize) {
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => SettingsScreen(settings: widget.settings),
         ),
       );
-      if (!mounted || widget.settings.openRouterKey.isEmpty) return;
+      if (!mounted || !widget.settings.canSummarize) return;
     }
     setState(() {
       _translating = true;
@@ -190,7 +190,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       final raw = _transcript ?? '';
       final ja =
           await TranscriptTranslator(
-            FreeSummarizer(apiKey: widget.settings.openRouterKey),
+            FreeSummarizer.fromSettings(widget.settings),
           ).translate(
             raw,
             speakerLabels: SpeakerNames.find(raw).toSet(),
@@ -219,16 +219,16 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   /// 無料の AI で要約を作り、届いた分から画面に出す。終わったら保存する。
   Future<void> _summarize() async {
     if ((_transcript ?? '').trim().isEmpty || _summarizing) return;
-    if (widget.settings.openRouterKey.isEmpty) {
+    if (!widget.settings.canSummarize) {
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => SettingsScreen(settings: widget.settings),
         ),
       );
-      if (!mounted || widget.settings.openRouterKey.isEmpty) return;
+      if (!mounted || !widget.settings.canSummarize) return;
     }
     _runSummary(
-      FreeSummarizer(apiKey: widget.settings.openRouterKey).summarize(
+      FreeSummarizer.fromSettings(widget.settings).summarize(
         title: widget.lecture.title,
         transcript: _summaryInput,
         date: widget.lecture.createdAt,
@@ -610,7 +610,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         ),
       );
     }
-    final hasKey = widget.settings.openRouterKey.isNotEmpty;
+    final hasKey = widget.settings.canSummarize;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [

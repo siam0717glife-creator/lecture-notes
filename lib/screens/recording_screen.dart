@@ -8,6 +8,7 @@ import '../services/background_recording.dart';
 import 'background_help.dart';
 import '../services/deepgram_transcriber.dart';
 import '../services/lecture_store.dart';
+import '../services/server_client.dart';
 import '../services/settings.dart';
 import '../services/transcript_buffer.dart';
 import '../services/wav_writer.dart';
@@ -85,8 +86,12 @@ class _RecordingScreenState extends State<RecordingScreen>
       await wav.open();
       _wav = wav;
 
+      final s = widget.settings;
       final transcriber = DeepgramTranscriber(
-        apiKey: widget.settings.deepgramApiKey,
+        apiKey: s.deepgramApiKey,
+        fetchToken: s.useServer
+            ? () => ServerClient(s.serverUrl, s.inviteCode).deepgramToken()
+            : null,
         model: widget.settings.model,
         language: widget.language,
       );

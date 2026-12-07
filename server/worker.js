@@ -1,0 +1,110 @@
+// 議事録アプリの中継サーバー（Cloudflare Workers）。
+//
+// アプリの利用者はキーを持たず、「招待コード」だけでこのサーバーにつなぐ。
+// サーバーが持ち主のキーを使って、Deepgram（文字起こし）と OpenRouter（要約・翻訳）に取り次ぐ。
+//
+// Cloudflare の「Variables and Secrets」に、次の値を保存しておく（コードには書かない）:
+//   DEEPGRAM_API_KEY   … Deepgram のキー（Secret）
+//   OPENROUTER_API_KEY … OpenRouter のキー（Secret）
+//   INVITE_CODES       … 使ってよい招待コード。カンマ区切り（例: abc123,tanaka-7k2）（Secret）
+//   SUMMARY_MODELS     … 要約に使う AI。カンマ区切りで、前から順に試す（省略可）
+
+const DEFAULT_MODELS = 'anthropic/claude-haiku-4.5,deepseek/deepseek-chat-v3.1,openai/gpt-4o-mini';
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname === '/' || url.pathname === '/health') {
+        return json({ ok: true, name: 'gijiroku-server' });
+      }
+      const code = invitedCode(request, env);
+      if (!code) {
+        return json({ error: { message: '招待コードが違います。アプリの設定を確認してください。' } }, 401);
+      }
+      if (request.method === 'POST' && url.pathname === '/deepgram/token') {
+        return deepgramToken(env);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/v1/models') {
+        // アプリは AI の一覧から選ぶ作りなので、「サーバーにおまかせ」を1つだけ返す。
+        return json({
+          data: [{
+            id: 'server',
+            context_length: 200000,
+            pricing: { prompt: '0', completion: '0' },
+            architecture: { output_modalities: ['text'] },
+          }],
+        });
+      }
+      if (request.method === 'POST' && url.pathname === '/api/v1/chat/completions') {
+        return chat(request, env, code);
+      }
+      return json({ error: { message: 'Not found' } }, 404);
+    } catch (e) {
+      return json({ error: { message: `サーバーでエラーが起きました: ${e}` } }, 500);
+    }
+  },
+};
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  });
+}
+
+/** Authorization: Bearer <招待コード> が登録済みのコードなら、そのコードを返す。 */
+function invitedCode(request, env) {
+  const header = request.headers.get('authorization') || '';
+  const code = header.replace(/^Bearer\s+/i, '').trim();
+  if (!code) return null;
+  const allowed = (env.INVITE_CODES || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return allowed.includes(code) ? code : null;
+}
+
+/** 文字起こし用に、10分だけ使える Deepgram の合い鍵を作って渡す。 */
+async function deepgramToken(env) {
+  if (!env.DEEPGRAM_API_KEY) {
+    return json({ error: { message: 'サーバーに Deepgram のキーが保存されていません。' } }, 500);
+  }
+  const res = await fetch('https://api.deepgram.com/v1/auth/grant', {
+    method: 'POST',
+    headers: {
+      authorization: `Token ${env.DEEPGRAM_API_KEY}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ ttl_seconds: 600 }),
+  });
+  const body = await res.text();
+  if (!res.ok) {
+    return json({ error: { message: `Deepgram の合い鍵を作れませんでした（${res.status}）: ${body.slice(0, 200)}` } }, 502);
+  }
+  const data = JSON.parse(body);
+  return json({ access_token: data.access_token, expires_in: data.expires_in });
+}
+
+/** 要約・翻訳: アプリから届いた依頼を、持ち主のキーで OpenRouter に渡し、答えをそのまま返す。 */
+async function chat(request, env, code) {
+  if (!env.OPENROUTER_API_KEY) {
+    return json({ error: { message: 'サーバーに OpenRouter のキーが保存されていません。' } }, 500);
+  }
+  const body = await request.json();
+  const models = (env.SUMMARY_MODELS || DEFAULT_MODELS).split(',').map((s) => s.trim()).filter(Boolean);
+  delete body.model;
+  body.models = models.slice(0, 3); // 1つ目が使えなければ、OpenRouter が次を自動で試す
+  body.max_tokens = Math.min(Number(body.max_tokens) || 4000, 8000);
+  body.user = code; // 使いすぎを OpenRouter の画面で確かめられるよう、コードごとに記録する
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+      'content-type': 'application/json',
+      'x-title': 'Gijiroku',
+    },
+    body: JSON.stringify(body),
+  });
+  return new Response(res.body, {
+    status: res.status,
+    headers: { 'content-type': res.headers.get('content-type') || 'application/json' },
+  });
+}
