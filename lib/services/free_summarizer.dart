@@ -94,12 +94,9 @@ class FreeSummarizer {
       if (m is! Map) continue;
       final id = m['id'];
       if (id is! String) continue;
-      final pricing = m['pricing'];
-      final isFree =
-          id.endsWith(':free') ||
-          (pricing is Map &&
-              _isZero(pricing['prompt']) &&
-              _isZero(pricing['completion']));
+      // 名前が「:free」で終わる AI だけを使う。料金表が0でも、検索代などで
+      // 少しお金がかかる AI があり、残高がマイナスになって止められたため。
+      final isFree = id.endsWith(':free');
       if (!isFree) continue;
       final lower = id.toLowerCase();
       if (_unsuitable.any(lower.contains)) continue;
@@ -120,8 +117,6 @@ class FreeSummarizer {
     });
     return [for (final f in free) f.id];
   }
-
-  static bool _isZero(Object? v) => v != null && num.tryParse('$v') == 0;
 
   /// 文字起こしを、行の切れ目で [size] 文字ほどずつに分ける。
   static List<String> split(String transcript, int size) {

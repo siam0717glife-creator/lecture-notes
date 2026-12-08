@@ -23,6 +23,7 @@ void main() {
       model('qwen/qwen3-coder:free', 262144),
       model('small/tiny:free', 8000),
       model('other/unknown:free', 128000),
+      model('zero/priced-but-not-free', 128000, price: '0'),
     ], 50000);
     expect(ids, [
       'deepseek/deepseek-chat-v3:free',
