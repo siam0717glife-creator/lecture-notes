@@ -428,6 +428,18 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     }
   }
 
+  /// 要約を、共有メニューから LINE やメールなどに送る。
+  Future<void> _shareSummary(String summary) async {
+    final l = widget.lecture;
+    final date = '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}';
+    await SharePlus.instance.share(
+      ShareParams(
+        text: '${l.title}（$date）\n\n$summary',
+        subject: '${l.title} の議事録',
+      ),
+    );
+  }
+
   void _copy(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context)
@@ -508,6 +520,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             children: [
               Text('要約', style: theme.textTheme.titleMedium),
               const Spacer(),
+              if (!_summarizing)
+                IconButton(
+                  tooltip: 'LINE などに送る',
+                  icon: const Icon(Icons.send),
+                  onPressed: () => _shareSummary(summary),
+                ),
               if (!_summarizing)
                 IconButton(
                   tooltip: '要約をコピー',
