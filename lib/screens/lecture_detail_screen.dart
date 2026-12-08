@@ -1,10 +1,13 @@
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../services/docx_export.dart';
 import '../services/free_summarizer.dart';
 import '../services/languages.dart';
 import '../services/lecture_note_prompt.dart';
@@ -440,6 +443,40 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     );
   }
 
+  /// 要約を議事録の形の Word ファイルにして、保存先や送り先を選ぶ。
+  Future<void> _shareWord(String summary) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final l = widget.lecture;
+      final speakers = SpeakerNames.find(_transcript ?? '');
+      final attendees = [for (final s in speakers) _names[s] ?? s];
+      final bytes = DocxExport.build(
+        title: l.title,
+        date: l.createdAt,
+        duration: l.duration,
+        attendees: attendees,
+        summary: summary,
+      );
+      final safe = l.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/$safe 議事録.docx');
+      await file.writeAsBytes(bytes);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(
+              file.path,
+              mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            ),
+          ],
+          subject: '${l.title} の議事録',
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Word ファイルを作れませんでした: $e')));
+    }
+  }
+
   void _copy(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context)
@@ -520,6 +557,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             children: [
               Text('要約', style: theme.textTheme.titleMedium),
               const Spacer(),
+              if (!_summarizing)
+                IconButton(
+                  tooltip: 'Word ファイルにする',
+                  icon: const Icon(Icons.description_outlined),
+                  onPressed: () => _shareWord(summary),
+                ),
               if (!_summarizing)
                 IconButton(
                   tooltip: 'LINE などに送る',
