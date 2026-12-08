@@ -275,7 +275,9 @@ class FreeSummarizer {
             'model': model,
             'stream': true,
             'temperature': 0.3,
-            'max_tokens': 4000,
+            // 考えてから書く AI は、考える分も文字数を使うので多めにとり、考えは短めにさせる。
+            'max_tokens': 12000,
+            'reasoning': {'effort': 'low', 'exclude': true},
             'messages': [
               {'role': 'system', 'content': system},
               {'role': 'user', 'content': user},
@@ -327,7 +329,8 @@ class FreeSummarizer {
     if (choice['finish_reason'] == 'error') {
       throw const _Retry('AI 側でエラーが起きました。');
     }
-    return (choice['delta'] as Map?)?['content'] as String?;
+    return (choice['delta'] as Map?)?['content'] as String? ??
+        (choice['message'] as Map?)?['content'] as String?;
   }
 
   static String describeHttpError(int status, String body) {
