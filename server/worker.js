@@ -111,7 +111,7 @@ async function chat(request, env, code) {
     // 無料で使う設定なのに有料の AI が指定されたら断る（知らないうちにお金がかからないように）。
     return json({ error: { message: 'サーバーは無料の AI だけを使う設定です。' } }, 400);
   }
-  body.max_tokens = Math.min(Number(body.max_tokens) || 4000, 8000);
+  body.max_tokens = Math.min(Number(body.max_tokens) || 4000, 16000);
   body.user = code; // 使いすぎを OpenRouter の画面で確かめられるよう、コードごとに記録する
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
