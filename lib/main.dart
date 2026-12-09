@@ -376,127 +376,271 @@ class _HomeScreenState extends State<HomeScreen> {
       ? '${d.inHours}時間${d.inMinutes % 60}分'
       : '${d.inMinutes}分${d.inSeconds % 60}秒';
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('議事録'),
+  /// よく出る言葉（人名・社名・専門用語）を、その場で登録する。
+  Future<void> _editTerms() async {
+    final controller = TextEditingController(text: widget.settings.termsText);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('よく出る言葉'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('人名・社名・専門用語を1行に1つ。聞き取りやすくなり、要約でも正しい書き方に直します。'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              minLines: 4,
+              maxLines: 8,
+              decoration: const InputDecoration(
+                hintText: '例:\n山田太郎\n株式会社サンプル\n見積書',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
         actions: [
-          IconButton(
-            tooltip: '設定',
-            icon: const Icon(Icons.settings),
-            onPressed: _openSettings,
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('やめる'),
           ),
-          PopupMenuButton<String>(
-            tooltip: 'バックアップ',
-            onSelected: (v) =>
-                v == 'export' ? _exportBackup() : _restoreBackup(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'export',
-                child: ListTile(
-                  leading: Icon(Icons.cloud_upload_outlined),
-                  title: Text('バックアップを作る'),
-                ),
-              ),
-              PopupMenuItem(
-                value: 'restore',
-                child: ListTile(
-                  leading: Icon(Icons.cloud_download_outlined),
-                  title: Text('バックアップから戻す'),
-                ),
-              ),
-            ],
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('保存'),
           ),
         ],
       ),
-      body: FutureBuilder<List<Lecture>>(
-        future: _lectures,
-        builder: (context, snap) {
-          if (!snap.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final lectures = snap.data!;
-          if (lectures.isEmpty) {
-            return Center(
+    );
+    if (ok == true) await widget.settings.setTermsText(controller.text);
+    controller.dispose();
+    if (ok == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${widget.settings.terms.length}個の言葉を登録しました')),
+      );
+    }
+  }
+
+  /// バックアップを作るか戻すかを選ぶ。
+  void _openBackup() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.cloud_upload_outlined),
+              title: const Text('バックアップを作る'),
+              subtitle: const Text('全部の会議をまとめて、Google ドライブなどに保存'),
+              onTap: () {
+                Navigator.pop(c);
+                _exportBackup();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.cloud_download_outlined),
+              title: const Text('バックアップから戻す'),
+              subtitle: const Text('保存しておいたファイルから会議を戻す'),
+              onTap: () {
+                Navigator.pop(c);
+                _restoreBackup();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Widget tile(IconData icon, String title, String note, VoidCallback onTap) =>
+        Expanded(
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.all(32),
+                padding: const EdgeInsets.all(14),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.mic_none,
-                      size: 64,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'まだ会議がありません。\n下のボタンで録音を始めましょう。\n'
-                      '録音済みのファイルや動画からも作れます（「ファイルから」）。',
-                      textAlign: TextAlign.center,
+                    Icon(icon, color: scheme.primary, size: 28),
+                    const SizedBox(height: 10),
+                    Text(title, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      note,
+                      maxLines: 2,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
               ),
-            );
-          }
-          final scheme = Theme.of(context).colorScheme;
-          return ListView.separated(
-            // 下のボタンに最後の会議が隠れないよう、下に余白を空ける。
-            padding: const EdgeInsets.only(top: 8, bottom: 96),
-            itemCount: lectures.length,
-            separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-            itemBuilder: (context, i) {
-              final l = lectures[i];
-              final summarized = l.summaryFile.existsSync();
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: summarized
-                      ? scheme.primaryContainer
-                      : scheme.surfaceContainerHighest,
-                  child: Icon(
-                    summarized ? Icons.description_outlined : Icons.mic_none,
-                    color: summarized
-                        ? scheme.onPrimaryContainer
-                        : scheme.onSurfaceVariant,
+            ),
+          ),
+        );
+    const gap = SizedBox(width: 12, height: 12);
+    return Scaffold(
+      appBar: AppBar(title: const Text('議事録')),
+      body: FutureBuilder<List<Lecture>>(
+        future: _lectures,
+        builder: (context, snap) {
+          final lectures = snap.data;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+            children: [
+              // いちばん使う録音は、大きく目立たせる。
+              Material(
+                color: scheme.primary,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: _startRecording,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 28,
+                          backgroundColor: scheme.onPrimary,
+                          child: Icon(
+                            Icons.mic,
+                            size: 32,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '録音を始める',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: scheme.onPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '話した内容がその場で文字になり、終わると要約します',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                title: Text(
-                  l.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              ),
+              gap,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tile(
+                      Icons.upload_file,
+                      'ファイルから作る',
+                      '録音や動画から文字起こし',
+                      _importFile,
+                    ),
+                    gap,
+                    tile(
+                      Icons.menu_book_outlined,
+                      'よく出る言葉',
+                      '人名・社名・専門用語を登録',
+                      _editTerms,
+                    ),
+                  ],
                 ),
-                subtitle: Text(
-                  '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}・${_formatDuration(l.duration)}・${summarized ? '要約あり' : '要約まだ'}',
+              ),
+              gap,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tile(
+                      Icons.cloud_outlined,
+                      'バックアップ',
+                      '会議をまとめて保存・戻す',
+                      _openBackup,
+                    ),
+                    gap,
+                    tile(
+                      Icons.settings_outlined,
+                      '設定',
+                      'サーバー・キー・録音のこつ',
+                      _openSettings,
+                    ),
+                  ],
                 ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await _openLecture(l);
-                },
-              );
-            },
+              ),
+              const SizedBox(height: 24),
+              Text(
+                lectures == null || lectures.isEmpty
+                    ? '会議の一覧'
+                    : '会議の一覧（${lectures.length}件）',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              if (lectures == null)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (lectures.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'まだ会議がありません。上の「録音を始める」か「ファイルから作る」で作れます。',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                )
+              else
+                for (final (i, l) in lectures.indexed) ...[
+                  if (i > 0) const Divider(height: 1, indent: 56),
+                  _lectureTile(l, scheme),
+                ],
+            ],
           );
         },
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          FloatingActionButton.extended(
-            heroTag: 'record',
-            onPressed: _startRecording,
-            icon: const Icon(Icons.mic),
-            label: const Text('録音を始める'),
-          ),
-          const SizedBox(width: 12),
-          FloatingActionButton.extended(
-            heroTag: 'import',
-            onPressed: _importFile,
-            icon: const Icon(Icons.upload_file),
-            label: const Text('ファイルから'),
-          ),
-        ],
+    );
+  }
+
+  Widget _lectureTile(Lecture l, ColorScheme scheme) {
+    final summarized = l.summaryFile.existsSync();
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        backgroundColor: summarized
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHighest,
+        child: Icon(
+          summarized ? Icons.description_outlined : Icons.mic_none,
+          color: summarized
+              ? scheme.onPrimaryContainer
+              : scheme.onSurfaceVariant,
+        ),
       ),
+      title: Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}・${_formatDuration(l.duration)}・${summarized ? '要約あり' : '要約まだ'}',
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _openLecture(l),
     );
   }
 }
