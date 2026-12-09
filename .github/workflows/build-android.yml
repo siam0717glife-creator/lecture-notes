@@ -54,3 +54,34 @@ jobs:
             --notes "要約の③「スマホの中の AI で要約」が入ったお試し版です。lecture-notes-ai.apk をダウンロードしてインストールしてください。（${GITHUB_SHA::7}）"
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # iPhone 版（署名なし）。Sideloadly などで自分の Apple ID の署名を付けて入れる。
+  ios:
+    runs-on: macos-latest
+    needs: build
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: 署名なしの ipa にまとめる
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr lecture-notes.ipa Payload
+          ls -la lecture-notes.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lecture-notes-ios
+          path: lecture-notes.ipa
+      - name: ダウンロードページに iPhone 版も置く
+        run: |
+          TAG=$([ "$GITHUB_REF" = refs/heads/main ] && echo latest || echo on-device-ai)
+          gh release upload "$TAG" lecture-notes.ipa --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

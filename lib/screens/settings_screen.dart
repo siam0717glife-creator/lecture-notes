@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../services/server_client.dart';
@@ -158,16 +160,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const Divider(height: 40),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              Icons.screen_lock_portrait_outlined,
-              color: theme.colorScheme.primary,
+          if (Platform.isAndroid)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                Icons.screen_lock_portrait_outlined,
+                color: theme.colorScheme.primary,
+              ),
+              title: const Text('画面を消すと録音が止まるとき'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showBackgroundHelp(context),
             ),
-            title: const Text('画面を消すと録音が止まるとき'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showBackgroundHelp(context),
-          ),
           Theme(
             data: theme.copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(

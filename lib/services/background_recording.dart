@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 /// 画面を消したり別のアプリに切り替えたりしても、録音を止めないための仕組み。
@@ -5,7 +7,11 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 /// Android は、通知を出している「フォアグラウンドサービス」がある間は
 /// アプリを止めず、マイクも使わせてくれる。録音中は通知に「録音中」と出る。
 class BackgroundRecording {
+  /// iPhone は「バックグラウンドで音声を使う」設定（Info.plist）だけで録音を続けられる。
+  static bool get _needed => Platform.isAndroid;
+
   static void init() {
+    if (!_needed) return;
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'recording',
@@ -27,6 +33,7 @@ class BackgroundRecording {
   }
 
   static Future<void> start(String title) async {
+    if (!_needed) return;
     // Android 13 以降は、通知を出すのに許可がいる。
     if (await FlutterForegroundTask.checkNotificationPermission() !=
         NotificationPermission.granted) {
@@ -48,6 +55,7 @@ class BackgroundRecording {
   }
 
   static Future<void> stop() async {
+    if (!_needed) return;
     if (await FlutterForegroundTask.isRunningService) {
       await FlutterForegroundTask.stopService();
     }

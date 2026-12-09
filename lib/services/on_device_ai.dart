@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
 
@@ -35,6 +37,9 @@ enum LocalModel {
 class OnDeviceAi {
   final LocalModel kind;
   OnDeviceAi(this.kind);
+
+  /// この端末で使えるか。iPhone 用の部品はまだ無いので、今は Android だけ。
+  static bool get supported => Platform.isAndroid;
 
   String get name => '${kind.modelName}（スマホの中・${kind.label}）';
 

@@ -63,7 +63,10 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   OnDeviceAi? _localAi;
 
   /// 要約の方法（auto / app / local、未選択は null）と、③で使う AI。
-  late String? _method = widget.settings.summaryMethod;
+  late String? _method =
+      widget.settings.summaryMethod == 'local' && !OnDeviceAi.supported
+      ? null
+      : widget.settings.summaryMethod;
   late LocalModel _localModel = LocalModel.byId(widget.settings.localModel);
 
   /// 要約の種類（会議・商談など）。
@@ -836,16 +839,17 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             ('app', Icons.share, 'AI アプリで要約', 'Claude・ChatGPT などに渡す'),
             ('local', Icons.phone_android, 'スマホの中の AI で要約', 'ネット不要。内容が外に出ない'),
           ])
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: Icon(icon, color: theme.colorScheme.primary),
-                title: Text(title),
-                subtitle: Text(sub),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _chooseMethod(id),
+            if (id != 'local' || OnDeviceAi.supported)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Icon(icon, color: theme.colorScheme.primary),
+                  title: Text(title),
+                  subtitle: Text(sub),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _chooseMethod(id),
+                ),
               ),
-            ),
           Text(
             '選んだ方法は次の会議でも使います。あとから切り替えられます。',
             style: theme.textTheme.bodySmall?.copyWith(
@@ -868,10 +872,14 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             labelText: '要約の方法',
             border: OutlineInputBorder(),
           ),
-          items: const [
-            DropdownMenuItem(value: 'auto', child: Text('自動で要約（おすすめ）')),
-            DropdownMenuItem(value: 'app', child: Text('AI アプリで要約')),
-            DropdownMenuItem(value: 'local', child: Text('スマホの中の AI で要約')),
+          items: [
+            const DropdownMenuItem(value: 'auto', child: Text('自動で要約（おすすめ）')),
+            const DropdownMenuItem(value: 'app', child: Text('AI アプリで要約')),
+            if (OnDeviceAi.supported)
+              const DropdownMenuItem(
+                value: 'local',
+                child: Text('スマホの中の AI で要約'),
+              ),
           ],
           onChanged: (v) {
             if (v != null) _chooseMethod(v);
