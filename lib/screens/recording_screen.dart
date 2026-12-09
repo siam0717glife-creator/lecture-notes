@@ -94,6 +94,7 @@ class _RecordingScreenState extends State<RecordingScreen>
             : null,
         model: widget.settings.model,
         language: widget.language,
+        keyterms: s.terms,
       );
       _eventSub = transcriber.events.listen(_onTranscript, onError: _onError);
       _connectionSub = transcriber.connection.listen(_onConnection);

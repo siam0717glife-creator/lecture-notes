@@ -8,10 +8,12 @@ import 'package:share_plus/share_plus.dart';
 import 'screens/lecture_detail_screen.dart';
 import 'screens/recording_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/audio_import.dart';
 import 'services/background_recording.dart';
 import 'services/backup.dart';
 import 'services/languages.dart';
 import 'services/lecture_store.dart';
+import 'services/server_client.dart';
 import 'services/settings.dart';
 
 void main() {
@@ -159,6 +161,73 @@ class _HomeScreenState extends State<HomeScreen> {
     if (saved != null && mounted) await _openLecture(saved);
   }
 
+  /// 録音・動画ファイルを選んで文字起こしし、新しい会議として保存する。
+  Future<void> _importFile() async {
+    final s = widget.settings;
+    if (!s.canTranscribe) {
+      await _openSettings();
+      if (!s.canTranscribe || !mounted) return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final PlatformFile? picked;
+    try {
+      picked = await FilePicker.pickFile(dialogTitle: '録音・動画のファイルを選ぶ');
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('ファイルを開けませんでした: $e')));
+      return;
+    }
+    final path = picked?.path;
+    if (path == null || !mounted) return;
+    final name = picked!.name;
+    final dot = name.lastIndexOf('.');
+    final answer = await _askTitle(
+      title: dot > 0 ? name.substring(0, dot) : name,
+      action: '文字起こしする',
+    );
+    if (answer == null || !mounted) return;
+    final (title, language) = answer;
+    await s.setLanguage(language);
+    if (!mounted) return;
+    Lecture? lecture;
+    try {
+      final saved = await _withProgress('文字起こししています…\n長いファイルは数分かかります。画面を閉じずにお待ちください。', () async {
+        final file = File(path);
+        final auth = s.useServer
+            ? 'Bearer ${await ServerClient(s.serverUrl, s.inviteCode).deepgramToken()}'
+            : 'Token ${s.deepgramApiKey}';
+        final result = await AudioImport.transcribe(
+          file,
+          auth: auth,
+          model: s.model,
+          language: language,
+          keyterms: s.terms,
+        );
+        if (result.lines.isEmpty) {
+          throw const AudioImportException('話し声が見つかりませんでした。');
+        }
+        lecture = await widget.store.create(title: title, language: language);
+        await file.copy(lecture!.audioFile.path);
+        return widget.store.save(
+          lecture!,
+          transcript: result.text,
+          duration: result.duration,
+          lineStarts: result.starts,
+        );
+      });
+      _reload();
+      if (mounted) await _openLecture(saved);
+    } catch (e) {
+      // 途中まで作った会議は消しておく。
+      final half = lecture;
+      if (half != null) {
+        try {
+          await widget.store.delete(half);
+        } catch (_) {}
+      }
+      messenger.showSnackBar(SnackBar(content: Text('文字起こしできませんでした: $e')));
+    }
+  }
+
   Future<void> _openLecture(Lecture lecture) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -246,10 +315,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// 会議名と話す言語を聞く。
-  Future<(String, String)?> _askTitle() {
+  Future<(String, String)?> _askTitle({
+    String? title,
+    String action = '録音を始める',
+  }) {
     final now = DateTime.now();
     final controller = TextEditingController(
       text:
+          title ??
           '${now.month}/${now.day} ${now.hour}:${now.minute.toString().padLeft(2, '0')} の会議',
     );
     var language = widget.settings.language;
@@ -291,7 +364,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     : controller.text.trim(),
                 language,
               )),
-              child: const Text('録音を始める'),
+              child: Text(action),
             ),
           ],
         ),
@@ -349,7 +422,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Padding(
                 padding: EdgeInsets.all(32),
                 child: Text(
-                  'まだ会議がありません。\n下のボタンで録音を始めましょう。',
+                  'まだ会議がありません。\n下のボタンで録音を始めましょう。\n'
+                  '録音済みのファイルや動画からも作れます（「ファイルから」）。',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -375,10 +449,23 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _startRecording,
-        icon: const Icon(Icons.mic),
-        label: const Text('録音を始める'),
+      floatingActionButton: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: 'record',
+            onPressed: _startRecording,
+            icon: const Icon(Icons.mic),
+            label: const Text('録音を始める'),
+          ),
+          const SizedBox(width: 12),
+          FloatingActionButton.extended(
+            heroTag: 'import',
+            onPressed: _importFile,
+            icon: const Icon(Icons.upload_file),
+            label: const Text('ファイルから'),
+          ),
+        ],
       ),
     );
   }

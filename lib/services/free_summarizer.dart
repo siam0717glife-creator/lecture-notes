@@ -142,6 +142,8 @@ class FreeSummarizer {
     required String transcript,
     DateTime? date,
     Duration? duration,
+    String system = LectureNotePrompt.instructions,
+    String extraRules = '',
   }) async* {
     yield const SummaryProgress('使える無料の AI を探しています…');
     final all = await listModels();
@@ -154,7 +156,7 @@ class FreeSummarizer {
       yield const SummaryProgress('要約を書いています…');
       yield* _ask(
         models,
-        LectureNotePrompt.instructions,
+        system,
         LectureNotePrompt.userMessage(
           title: title,
           transcript: transcript,
@@ -178,7 +180,7 @@ class FreeSummarizer {
       final buf = StringBuffer();
       await for (final e in _ask(
         partModels,
-        LectureNotePrompt.partInstructions,
+        LectureNotePrompt.partInstructions + extraRules,
         '会議名: $title\n（全${parts.length}部分のうち${i + 1}番目）\n\n<transcript>\n${parts[i]}\n</transcript>',
         stream: false,
       )) {
@@ -194,7 +196,7 @@ class FreeSummarizer {
     yield const SummaryProgress('全体の議事録にまとめています…');
     yield* _ask(
       finalModels,
-      '${LectureNotePrompt.instructions}\n下にあるのは、文字起こしそのものではなく、長い会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。',
+      '$system\n下にあるのは、文字起こしそのものではなく、長い会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。',
       LectureNotePrompt.userMessage(
         title: title,
         transcript: joined,

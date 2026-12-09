@@ -1,3 +1,5 @@
+import 'summary_styles.dart';
+
 /// Claude アプリ（無料プラン）に渡して、議事録の形の要約を作ってもらうための文章。
 ///
 /// API を使わないのでお金はかからない。共有ボタンでこの文章を Claude アプリに送り、
@@ -34,6 +36,29 @@ class LectureNotePrompt {
 ・相づちや雑談、同じ話の繰り返しは省き、大事な内容を漏らさない。
 ・書き終えたら、決定事項とやることに抜けや誤りがないか、文字起こしと見比べて確かめてから出す。
 ''';
+
+  /// 要約の種類と登録した言葉に合わせた指示。
+  static String instructionsFor(
+    SummaryStyle style, {
+    List<String> terms = const [],
+  }) {
+    final rules = instructions
+        .substring(instructions.indexOf('ルール:'))
+        .replaceAll('【会議の概要】以外', '${style.firstHeading}以外');
+    final base = style.id == SummaryStyle.meeting.id
+        ? instructions
+        : 'あなたは${style.what}の${style.output}を作る優秀なアシスタントです。\n'
+              '下にあるのは${style.what}を音声認識で文字起こししたテキストです。聞き間違いや言い直しが含まれるので、文脈から正しい内容を推測して整理してください。\n'
+              '「話者1：」「田中：」のように行の頭にある名前は、その発言をした人です。名前が無い行は、直前と同じ人の発言です。\n'
+              'あとで読み返したり、ほかの人に共有したりすることを想定し、日本語で次の形式の${style.output}を書いてください。\n\n'
+              '${style.format.trim()}\n\n$rules';
+    return base + termsRule(terms);
+  }
+
+  /// 登録した言葉（人名・社名・専門用語）を正しく書かせる決まり。
+  static String termsRule(List<String> terms) => terms.isEmpty
+      ? ''
+      : '・次の言葉は正しい表記です。文字起こしに、これらと音が似た言葉や聞き間違いと思われる言葉があれば、この表記に直して書く：${terms.join('、')}\n';
 
   /// 長い会議を分けて要約するときの、1つ目の段階（部分ごとのメモ）の指示。
   static const partInstructions = '''
@@ -78,6 +103,7 @@ class LectureNotePrompt {
     required String transcript,
     DateTime? date,
     Duration? duration,
+    String? system,
   }) =>
-      '$instructions\n${userMessage(title: title, transcript: transcript, date: date, duration: duration)}';
+      '${system ?? instructions}\n${userMessage(title: title, transcript: transcript, date: date, duration: duration)}';
 }

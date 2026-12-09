@@ -48,6 +48,7 @@ class LocalSummarizer {
     required String transcript,
     DateTime? date,
     Duration? duration,
+    String system = LectureNotePrompt.instructions,
   }) {
     final out = StreamController<SummaryEvent>();
     () async {
@@ -99,8 +100,8 @@ class LocalSummarizer {
         out.add(const SummaryProgress('議事録を書いています…'));
         await generate(
           isNotes
-              ? '${LectureNotePrompt.instructions}$_kanjiRule\n下にあるのは、文字起こしそのものではなく、会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。'
-              : '${LectureNotePrompt.instructions}$_kanjiRule',
+              ? '$system$_kanjiRule\n下にあるのは、文字起こしそのものではなく、会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。'
+              : '$system$_kanjiRule',
           LectureNotePrompt.userMessage(
             title: title,
             transcript: material,

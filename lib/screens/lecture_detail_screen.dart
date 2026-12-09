@@ -16,6 +16,7 @@ import '../services/lecture_store.dart';
 import '../services/local_summarizer.dart';
 import '../services/on_device_ai.dart';
 import '../services/speaker_names.dart';
+import '../services/summary_styles.dart';
 import '../services/summary_times.dart';
 import '../services/settings.dart';
 import '../services/transcript_edit.dart';
@@ -64,6 +65,18 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   /// 要約の方法（auto / app / local、未選択は null）と、③で使う AI。
   late String? _method = widget.settings.summaryMethod;
   late LocalModel _localModel = LocalModel.byId(widget.settings.localModel);
+
+  /// 要約の種類（会議・商談など）。
+  late SummaryStyle _style = SummaryStyle.byId(widget.settings.summaryStyle);
+
+  /// 種類と登録した言葉を反映した、要約の指示。
+  String get _system =>
+      LectureNotePrompt.instructionsFor(_style, terms: widget.settings.terms);
+
+  Future<void> _chooseStyle(SummaryStyle style) async {
+    await widget.settings.setSummaryStyle(style.id);
+    setState(() => _style = style);
+  }
 
   /// 選んだ AI がダウンロード済みか調べる。
   Future<bool> _checkLocal() async {
@@ -234,6 +247,8 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       FreeSummarizer.fromSettings(widget.settings).summarize(
         title: widget.lecture.title,
         transcript: _summaryInput,
+        system: _system,
+        extraRules: LectureNotePrompt.termsRule(widget.settings.terms),
         date: widget.lecture.createdAt,
         duration: widget.lecture.duration,
       ),
@@ -252,6 +267,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       LocalSummarizer(ai.generate, modelName: ai.name).summarize(
         title: widget.lecture.title,
         transcript: _summaryInput,
+        system: _system,
         date: widget.lecture.createdAt,
         duration: widget.lecture.duration,
       ),
@@ -375,6 +391,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   String get _promptText => LectureNotePrompt.build(
     title: widget.lecture.title,
     transcript: _summaryInput,
+    system: _system,
     date: widget.lecture.createdAt,
     duration: widget.lecture.duration,
   );
@@ -742,6 +759,22 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _style.id,
+            decoration: const InputDecoration(
+              labelText: '要約の種類',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: [
+              for (final st in SummaryStyle.all)
+                DropdownMenuItem(value: st.id, child: Text(st.label)),
+            ],
+            onChanged: (id) {
+              if (id != null) _chooseStyle(SummaryStyle.byId(id));
+            },
+          ),
+          const SizedBox(height: 12),
           if (_method == null) ...[
             for (final (id, icon, title, sub) in const [
               (

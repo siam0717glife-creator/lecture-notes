@@ -12,6 +12,8 @@ class AppSettings {
   static const _keySummaryMethod = 'summary_method';
   static const _keyLocalModel = 'local_model';
   static const _keyServerUrl = 'server_url';
+  static const _keyTerms = 'terms';
+  static const _keySummaryStyle = 'summary_style';
   static const _keyInviteCode = 'invite_code';
   static const defaultModel = 'nova-3';
 
@@ -39,6 +41,21 @@ class AppSettings {
   String get language => _prefs.getString(_keyLanguage) ?? 'ja';
   Future<void> setLanguage(String value) =>
       _prefs.setString(_keyLanguage, value);
+
+  /// よく出る言葉（人名・社名・専門用語）。文字起こしと要約で正しく書かせる。
+  List<String> get terms => (_prefs.getString(_keyTerms) ?? '')
+      .split(RegExp(r'[\n、,]'))
+      .map((t) => t.trim())
+      .where((t) => t.isNotEmpty)
+      .toSet()
+      .toList();
+  String get termsText => terms.join('\n');
+  Future<void> setTermsText(String value) => _prefs.setString(_keyTerms, value);
+
+  /// 要約の種類（会議・商談など）。
+  String get summaryStyle => _prefs.getString(_keySummaryStyle) ?? 'meeting';
+  Future<void> setSummaryStyle(String value) =>
+      _prefs.setString(_keySummaryStyle, value);
 
   /// 中継サーバーのアドレス（例: https://gijiroku-server.xxx.workers.dev）。
   String get serverUrl => _prefs.getString(_keyServerUrl) ?? '';

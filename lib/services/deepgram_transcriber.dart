@@ -55,7 +55,14 @@ class DeepgramTranscriber {
   /// 指定があれば apiKey の代わりにこれを使う。
   final Future<String> Function()? fetchToken;
 
+  /// 聞き取りやすくしたい言葉（人名・社名・専門用語）。
+  final List<String> keyterms;
+
+  /// 言葉の登録を断られたら、登録なしでつなぐ。
+  bool _useKeyterms = true;
+
   DeepgramTranscriber({
+    this.keyterms = const [],
     this.apiKey = '',
     this.fetchToken,
     this.model = 'nova-3',
@@ -68,7 +75,11 @@ class DeepgramTranscriber {
   /// つながっているか（false: 切れてつなぎ直し中、true: つながり直した）。
   Stream<bool> get connection => _status.stream;
 
-  static Uri buildUri({required String model, required String language}) {
+  static Uri buildUri({
+    required String model,
+    required String language,
+    List<String> keyterms = const [],
+  }) {
     return Uri.https('api.deepgram.com', '/v1/listen', {
       'model': model,
       'language': language,
@@ -81,6 +92,7 @@ class DeepgramTranscriber {
       'endpointing': '300',
       // 声の違いで話している人を見分ける（話者分離）。
       'diarize': 'true',
+      if (keyterms.isNotEmpty) 'keyterm': keyterms.take(100).toList(),
     }).replace(scheme: 'wss');
   }
 
@@ -117,7 +129,14 @@ class DeepgramTranscriber {
   /// 最初の接続。キーの間違いなどで失敗したら例外になる。
   Future<void> connect() async {
     _finishing = false;
-    await _open();
+    try {
+      await _open();
+    } catch (_) {
+      // 言葉の登録に対応していない言語などでは断られるので、登録なしでもう一度。
+      if (!_useKeyterms || keyterms.isEmpty) rethrow;
+      _useKeyterms = false;
+      await _open();
+    }
   }
 
   Future<void> _open() async {
@@ -125,7 +144,12 @@ class DeepgramTranscriber {
         ? 'Bearer ${await fetchToken!()}'
         : 'Token $apiKey';
     final channel = IOWebSocketChannel.connect(
-      endpoint ?? buildUri(model: model, language: language),
+      endpoint ??
+          buildUri(
+            model: model,
+            language: language,
+            keyterms: _useKeyterms ? keyterms : const [],
+          ),
       headers: {HttpHeaders.authorizationHeader: auth},
       // 電波が切れたことに早く気づけるよう、定期的に相手の応答を確かめる。
       pingInterval: const Duration(seconds: 5),

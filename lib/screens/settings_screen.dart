@@ -21,6 +21,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   );
   late final _server = TextEditingController(text: widget.settings.serverUrl);
   late final _invite = TextEditingController(text: widget.settings.inviteCode);
+  late final _terms = TextEditingController(text: widget.settings.termsText);
   String? _checkResult;
   bool _checking = false;
   bool _hidden = true;
@@ -33,6 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _orKey.dispose();
     _server.dispose();
     _invite.dispose();
+    _terms.dispose();
     super.dispose();
   }
 
@@ -42,6 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.settings.setOpenRouterKey(_orKey.text);
     await widget.settings.setServerUrl(_server.text);
     await widget.settings.setInviteCode(_invite.text);
+    await widget.settings.setTermsText(_terms.text);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -115,6 +118,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           if (_checkResult != null) Text(_checkResult!),
+          const Divider(height: 48),
+          Text(
+            'よく出る言葉（人名・社名・専門用語）',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '1行に1つずつ書いてください。文字起こしで聞き取りやすくなり、'
+            '要約では似た音の言葉をこの書き方に直します。',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _terms,
+            minLines: 3,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              hintText: '例:\n山田太郎\n株式会社サンプル\n見積書',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(onPressed: _save, child: const Text('保存')),
+          ),
           const Divider(height: 48),
           Text('自分のキーを使う', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
