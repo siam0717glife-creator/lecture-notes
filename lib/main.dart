@@ -418,26 +418,56 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           final lectures = snap.data!;
           if (lectures.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text(
-                  'まだ会議がありません。\n下のボタンで録音を始めましょう。\n'
-                  '録音済みのファイルや動画からも作れます（「ファイルから」）。',
-                  textAlign: TextAlign.center,
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.mic_none,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'まだ会議がありません。\n下のボタンで録音を始めましょう。\n'
+                      '録音済みのファイルや動画からも作れます（「ファイルから」）。',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
               ),
             );
           }
+          final scheme = Theme.of(context).colorScheme;
           return ListView.separated(
+            // 下のボタンに最後の会議が隠れないよう、下に余白を空ける。
+            padding: const EdgeInsets.only(top: 8, bottom: 96),
             itemCount: lectures.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
+            separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
             itemBuilder: (context, i) {
               final l = lectures[i];
+              final summarized = l.summaryFile.existsSync();
               return ListTile(
-                title: Text(l.title),
+                leading: CircleAvatar(
+                  backgroundColor: summarized
+                      ? scheme.primaryContainer
+                      : scheme.surfaceContainerHighest,
+                  child: Icon(
+                    summarized ? Icons.description_outlined : Icons.mic_none,
+                    color: summarized
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+                title: Text(
+                  l.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 subtitle: Text(
-                  '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}・${_formatDuration(l.duration)}',
+                  '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}・${_formatDuration(l.duration)}・${summarized ? '要約あり' : '要約まだ'}',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {

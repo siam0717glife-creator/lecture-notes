@@ -77,21 +77,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget section(IconData icon, String title, String note) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: theme.colorScheme.primary),
+              const SizedBox(width: 8),
+              Text(title, style: theme.textTheme.titleMedium),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            note,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+    // 自分のキーを入れている人には、最初から開いておく。
+    final usesOwnKeys =
+        widget.settings.deepgramApiKey.isNotEmpty ||
+        widget.settings.openRouterKey.isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: const Text('設定')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          Text(
-            'サーバーにつなぐ（キー不要）',
-            style: Theme.of(context).textTheme.titleMedium,
+          section(
+            Icons.cloud_outlined,
+            'サーバーにつなぐ',
+            'アドレスと招待コードを入れると、キーなしで文字起こしと要約が使えます。',
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'サーバーのアドレスと招待コードを入れると、下のキーを入れなくても文字起こしと要約（①）が使えます。'
-            '両方入っているときは、サーバーを使います。',
-          ),
-          const SizedBox(height: 16),
           TextField(
             controller: _server,
             keyboardType: TextInputType.url,
@@ -101,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               border: OutlineInputBorder(),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           TextField(
             controller: _invite,
             decoration: const InputDecoration(
@@ -110,25 +132,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              onPressed: _checking ? null : _check,
-              child: Text(_checking ? '確かめています…' : 'つながるか確かめる'),
-            ),
+          Row(
+            children: [
+              OutlinedButton(
+                onPressed: _checking ? null : _check,
+                child: Text(_checking ? '確かめています…' : 'つながるか確かめる'),
+              ),
+              const SizedBox(width: 12),
+              if (_checkResult != null) Expanded(child: Text(_checkResult!)),
+            ],
           ),
-          if (_checkResult != null) Text(_checkResult!),
-          const Divider(height: 48),
-          Text(
-            'よく出る言葉（人名・社名・専門用語）',
-            style: Theme.of(context).textTheme.titleMedium,
+          const Divider(height: 40),
+          section(
+            Icons.menu_book_outlined,
+            'よく出る言葉',
+            '人名・社名・専門用語を1行に1つ。聞き取りやすくなり、要約でも正しい書き方に直します。',
           ),
-          const SizedBox(height: 8),
-          const Text(
-            '1行に1つずつ書いてください。文字起こしで聞き取りやすくなり、'
-            '要約では似た音の言葉をこの書き方に直します。',
-          ),
-          const SizedBox(height: 16),
           TextField(
             controller: _terms,
             minLines: 3,
@@ -138,70 +157,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
               border: OutlineInputBorder(),
             ),
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton(onPressed: _save, child: const Text('保存')),
-          ),
-          const Divider(height: 48),
-          Text('自分のキーを使う', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Text(
-            '文字起こしには Deepgram の音声認識を使います。'
-            'deepgram.com で無料登録し、作成した API キーを貼り付けてください。',
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _key,
-            obscureText: _hidden,
-            decoration: InputDecoration(
-              labelText: 'Deepgram API キー',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
-                onPressed: () => setState(() => _hidden = !_hidden),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _model,
-            decoration: const InputDecoration(
-              labelText: '認識モデル（通常は変更不要）',
-              helperText: '日本語がうまく認識されないときは nova-2 を試してください',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 32),
-          const Text(
-            '要約には OpenRouter の無料の AI を使います（お金はかかりません）。'
-            'openrouter.ai で無料登録し、「Keys」で作ったキーを貼り付けてください。'
-            '無料の AI は、送った内容がサービス改善に使われることがあります。',
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _orKey,
-            obscureText: _orHidden,
-            decoration: InputDecoration(
-              labelText: 'OpenRouter API キー（要約用）',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(_orHidden ? Icons.visibility : Icons.visibility_off),
-                onPressed: () => setState(() => _orHidden = !_orHidden),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(onPressed: _save, child: const Text('保存')),
-          const SizedBox(height: 24),
+          const Divider(height: 40),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.screen_lock_portrait_outlined),
+            leading: Icon(
+              Icons.screen_lock_portrait_outlined,
+              color: theme.colorScheme.primary,
+            ),
             title: const Text('画面を消すと録音が止まるとき'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showBackgroundHelp(context),
           ),
+          Theme(
+            data: theme.copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              initiallyExpanded: usesOwnKeys,
+              tilePadding: EdgeInsets.zero,
+              leading: Icon(
+                Icons.key_outlined,
+                color: theme.colorScheme.primary,
+              ),
+              title: const Text('詳しい設定'),
+              subtitle: const Text('サーバーを使わず、自分のキーで使う人向け'),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '文字起こしは Deepgram（deepgram.com）、要約は OpenRouter（openrouter.ai）の無料の AI を使います。'
+                  'それぞれ無料登録して作ったキーを貼り付けてください。'
+                  '無料の AI は、送った内容がサービス改善に使われることがあります。',
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _key,
+                  obscureText: _hidden,
+                  decoration: InputDecoration(
+                    labelText: 'Deepgram API キー（文字起こし用）',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _hidden ? Icons.visibility : Icons.visibility_off,
+                      ),
+                      onPressed: () => setState(() => _hidden = !_hidden),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _orKey,
+                  obscureText: _orHidden,
+                  decoration: InputDecoration(
+                    labelText: 'OpenRouter API キー（要約用）',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _orHidden ? Icons.visibility : Icons.visibility_off,
+                      ),
+                      onPressed: () => setState(() => _orHidden = !_orHidden),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _model,
+                  decoration: const InputDecoration(
+                    labelText: '認識モデル（通常は変更不要）',
+                    helperText: '日本語がうまく認識されないときは nova-2 を試してください',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
         ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: _save,
+            child: const Text('保存'),
+          ),
+        ),
       ),
     );
   }

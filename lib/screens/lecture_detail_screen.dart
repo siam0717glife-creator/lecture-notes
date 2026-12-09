@@ -678,315 +678,412 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     }
     final hasKey = widget.settings.canSummarize;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         if (_summarizing)
-          Row(
-            children: [
-              const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            color: theme.colorScheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(_progress ?? '要約を書いています…')),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(_progress ?? '要約を書いています…')),
-            ],
+            ),
           ),
-        if (_summaryError != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            _summaryError!,
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
-        ],
-        if (summary.isNotEmpty) ...[
-          Row(
-            children: [
-              Text('要約', style: theme.textTheme.titleMedium),
-              const Spacer(),
-              if (!_summarizing)
-                IconButton(
-                  tooltip: 'Word ファイルにする',
-                  icon: const Icon(Icons.description_outlined),
-                  onPressed: () => _shareWord(summary),
-                ),
-              if (!_summarizing)
-                IconButton(
-                  tooltip: 'LINE などに送る',
-                  icon: const Icon(Icons.send),
-                  onPressed: () => _shareSummary(summary),
-                ),
-              if (!_summarizing)
-                IconButton(
-                  tooltip: '要約をコピー',
-                  icon: const Icon(Icons.copy),
-                  onPressed: () => _copy(summary),
-                ),
-            ],
-          ),
-          _SummaryText(
-            summary: summary,
-            style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-            onPlay: _hasAudio && !_summarizing ? _playFrom : null,
-          ),
-          if (_hasAudio && !_summarizing && SummaryTimes.hasTimes(summary))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
+        if (_summaryError != null)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            color: theme.colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
               child: Text(
-                '▶ の時刻を押すと、その場面の録音が流れます。',
+                _summaryError!,
+                style: TextStyle(color: theme.colorScheme.onErrorContainer),
+              ),
+            ),
+          ),
+        if (summary.isNotEmpty) ...[
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _SummaryText(
+                summary: summary,
+                style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+                onPlay: _hasAudio && !_summarizing ? _playFrom : null,
+              ),
+            ),
+          ),
+          if (!_summarizing) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                for (final (icon, label, action) in [
+                  (
+                    Icons.description_outlined,
+                    'Word',
+                    () => _shareWord(summary),
+                  ),
+                  (Icons.send_outlined, '送る', () => _shareSummary(summary)),
+                  (Icons.copy, 'コピー', () => _copy(summary)),
+                ]) ...[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: action,
+                      icon: Icon(icon, size: 18),
+                      label: Text(label, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                  if (label != 'コピー') const SizedBox(width: 8),
+                ],
+              ],
+            ),
+            if ((_hasAudio && SummaryTimes.hasTimes(summary)) ||
+                _usedModel != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                [
+                  if (_hasAudio && SummaryTimes.hasTimes(summary))
+                    '▶ の時刻を押すと、その場面の録音が流れます。',
+                  if (_usedModel != null) '使った AI: $_usedModel',
+                ].join('\n'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,
                 ),
               ),
-            ),
-          if (_usedModel != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              '使った AI: $_usedModel',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.outline,
-              ),
-            ),
-          ],
-          const Divider(height: 32),
-        ],
-        if (!_summarizing) ...[
-          Text(
-            _method == null
-                ? 'どの方法で要約しますか？'
-                : summary.isEmpty
-                ? '要約の方法'
-                : '要約を作り直すときは',
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            initialValue: _style.id,
-            decoration: const InputDecoration(
-              labelText: '要約の種類',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            items: [
-              for (final st in SummaryStyle.all)
-                DropdownMenuItem(value: st.id, child: Text(st.label)),
             ],
-            onChanged: (id) {
-              if (id != null) _chooseStyle(SummaryStyle.byId(id));
-            },
-          ),
-          const SizedBox(height: 12),
-          if (_method == null) ...[
-            for (final (id, icon, title, sub) in const [
-              (
-                'auto',
-                Icons.auto_awesome,
-                '① アプリで自動要約',
-                'ネットの無料 AI。質が高い。キー登録が必要',
-              ),
-              (
-                'app',
-                Icons.share,
-                '② AI アプリで要約',
-                'Claude・ChatGPT などに渡して、貼り付けて保存',
-              ),
-              (
-                'local',
-                Icons.phone_android,
-                '③ スマホの中の AI で要約',
-                'ネット不要で内容が外に出ない。質は少し落ちて時間がかかる',
-              ),
-            ])
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: Icon(icon, color: theme.colorScheme.primary),
-                  title: Text(title),
-                  subtitle: Text(sub),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _chooseMethod(id),
+            const SizedBox(height: 8),
+            Theme(
+              data: theme.copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                leading: const Icon(Icons.refresh),
+                title: const Text('要約を作り直す'),
+                subtitle: Text(
+                  '種類: ${_style.label}・方法: ${_methodLabel(_method)}',
                 ),
-              ),
-            Text(
-              '選んだ方法は次の会議でも使います。あとから切り替えられます。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.outline,
+                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 8),
+                  _buildMaker(theme, hasKey, redo: true),
+                ],
               ),
             ),
-          ] else ...[
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'auto', label: Text('① 自動')),
-                ButtonSegment(value: 'app', label: Text('② AIアプリ')),
-                ButtonSegment(value: 'local', label: Text('③ スマホ内')),
-              ],
-              selected: {_method!},
-              onSelectionChanged: (v) => _chooseMethod(v.first),
-            ),
-            const SizedBox(height: 12),
           ],
-          if (_method == 'auto')
-            _SummaryMethodCard(
-              icon: Icons.auto_awesome,
-              title: '① アプリで自動要約（おすすめ）',
-              description:
-                  'このアプリの中で、無料の AI（OpenRouter）が議事録を書きます。'
-                  'ボタン1つで終わり、録音後に会議を開くと自動で始まります。'
-                  '無料の AI の中から日本語が得意なものを自動で選び、長い会議は分けて読むので内容が抜けにくくなっています。\n'
-                  '向いている場面：ふだんの会議。\n'
-                  '注意：1日に使える回数に限りがあり（50回ほど）、混んでいると失敗することがあります。'
-                  '送った内容がサービス改善に使われることがあるので、社外秘の会議には②がおすすめです。',
-              howTo: [
-                const Text('【はじめに1回だけ：キーを作る】'),
-                const Text(
-                  '1. パソコンかスマホで openrouter.ai を開き、右上の「Sign up」から Google アカウントで無料登録する',
-                ),
-                const Text('2. 登録すると下のような画面になるので、「Create API key」を押す'),
-                const _HelpImage('assets/help/openrouter_1.png'),
-                const Text('3. 入力画面で、下の絵のように選んで「Create」を押す'),
-                const Text(
-                  '　・Name：好きな名前（例：gijiroku）\n'
-                  '　・Expiration：「No expiration」（期限なし）\n'
-                  '　・Credit limit：「No limit」（上限なし。購入しないのでお金はかかりません）',
-                ),
-                const _HelpImage('assets/help/openrouter_2.png'),
-                const Text(
-                  '4.「sk-or-v1-」で始まる長いキーが出るので、コピーする（閉じると二度と見られないので先にコピー）\n'
-                  '5. パソコンで作ったときは、自分あてのメールや LINE の Keep メモでスマホに送る\n'
-                  '6. このアプリの設定（一覧画面の右上の歯車）の「OpenRouter API キー（要約用）」に貼り付けて保存\n'
-                  '　※「Buy credits」（購入）は押さなくて大丈夫です\n'
-                  '　※コピーし忘れたときは、左のメニューの「Keys」からもう一度作れます',
-                ),
-                const SizedBox(height: 12),
-                const Text('【毎回の使い方】'),
-                const Text(
-                  '1. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
-                  '2. 自動で始まらないときや、作り直したいときは下のボタンを押します\n'
-                  '3. 失敗したときは、少し待ってからもう一度押すか、②の方法を使います',
-                ),
-              ],
-              actions: [
-                FilledButton.icon(
-                  onPressed: _summarize,
-                  icon: const Icon(Icons.auto_awesome),
-                  label: Text(summary.isEmpty ? '自動で要約する' : '自動で要約し直す'),
-                ),
-                if (!hasKey)
-                  Text(
-                    'まだキーが設定されていません。上の「使い方」の「はじめに1回だけ」を見てください。',
-                    style: TextStyle(color: theme.colorScheme.outline),
-                  ),
-              ],
+        ] else if (!_summarizing) ...[
+          Text('要約を作る', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            '種類と方法を選んで、ボタンを押してください。',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-          if (_method == 'app')
-            _SummaryMethodCard(
-              icon: Icons.share,
-              title: '② AI アプリで要約（予備）',
-              description:
-                  'スマホに入っている AI アプリ（Claude・ChatGPT・Copilot など、無料プランで大丈夫）に文字起こしを渡して、議事録を書いてもらいます。'
-                  'できあがった要約をコピーして、このアプリに貼り付けて保存します。好きな AI を選べます。\n'
-                  '向いている場面：①が混んでいて失敗するとき、1日の回数を使い切ったとき、社外秘の会議、使い慣れた AI で書きたいとき。\n'
-                  '注意：アプリを行き来する手間があります。AI アプリが入っていないときは、ブラウザで AI のサイトを開いて貼り付けても使えます。',
-              howTo: const [
-                Text(
-                  '1. 下の「AI アプリに送る」を押す\n'
-                  '2. 出てきた共有先の一覧から、使いたい AI アプリ（Claude、ChatGPT など）を選び、送信ボタンを押す\n'
-                  '　※一覧に無いときは「指示と文字起こしをコピー」を押し、AI アプリやサイトの入力欄に貼り付けて送信\n'
-                  '3. AI が議事録を書き終えたら、その文章を長押しして「コピー」を押す\n'
-                  '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
-                ),
-              ],
-              actions: [
-                OutlinedButton.icon(
-                  onPressed: _shareToClaudeApp,
-                  icon: const Icon(Icons.share),
-                  label: const Text('AI アプリに送る'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _copyPrompt,
-                  icon: const Icon(Icons.copy_all),
-                  label: const Text('指示と文字起こしをコピー'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _pasteSummary,
-                  icon: const Icon(Icons.content_paste),
-                  label: const Text('コピーした要約を貼り付けて保存'),
-                ),
-              ],
-            ),
-          if (_method == 'local')
-            _SummaryMethodCard(
-              icon: Icons.phone_android,
-              title: '③ スマホの中の AI で要約（お試し）',
-              description:
-                  'インターネットを使わず、スマホの中で AI（Google が無料で公開している小型の AI「Gemma 4」）が議事録を書きます。'
-                  'キーの登録も回数の制限もなく、会議の内容がスマホの外に出ません。\n'
-                  '向いている場面：社外秘の会議、電波が無い場所、①が使えないとき。\n'
-                  '注意：はじめに1回だけ AI のダウンロードが必要です（Wi-Fi で。標準は約${LocalModel.standard.sizeGb.toStringAsFixed(1)}GB、高精度は約${LocalModel.precise.sizeGb.toStringAsFixed(1)}GB）。'
-                  'スマホで動く小さな AI なので①より要約の質は落ち、時間もかかります（1時間の会議で10〜20分ほどが目安）。'
-                  '要約中はこの画面を開いたままにしてください。',
-              howTo: const [
-                Text(
-                  '1.「AI をダウンロード」を押す（Wi-Fi につないで。数分〜数十分かかります）\n'
-                  '2. 終わったら「スマホの中で要約する」を押す\n'
-                  '3. 書き終わるまで、この画面を開いたままにする\n'
-                  '※容量を空けたいときは「AI を消す」で削除できます',
-                ),
-              ],
-              actions: [
-                SegmentedButton<LocalModel>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final m in LocalModel.values)
-                      ButtonSegment(value: m, label: Text(m.label)),
-                  ],
-                  selected: {_localModel},
-                  onSelectionChanged: _downloadPercent != null
-                      ? null
-                      : (v) => _chooseLocalModel(v.first),
-                ),
-                Text(
-                  _localModel == LocalModel.precise
-                      ? '高精度：漢字や日本語がより正確。時間は標準の約2倍かかり、スマホのメモリを多く使います。'
-                      : '標準：速くて軽い。漢字の間違いが気になるときは「高精度」を試してください。',
-                  style: theme.textTheme.bodySmall,
-                ),
-                if (_downloadPercent != null) ...[
-                  LinearProgressIndicator(value: _downloadPercent! / 100),
-                  Text('ダウンロード中… $_downloadPercent%'),
-                  TextButton(
-                    onPressed: () => _downloadCancel?.cancel(),
-                    child: const Text('ダウンロードをやめる'),
-                  ),
-                ] else if (_localReady == true) ...[
-                  FilledButton.tonalIcon(
-                    onPressed: _summarizeLocal,
-                    icon: const Icon(Icons.phone_android),
-                    label: const Text('スマホの中で要約する'),
-                  ),
-                  TextButton(
-                    onPressed: _removeLocalAi,
-                    child: const Text('AI を消す（容量を空ける）'),
-                  ),
-                ] else if (_localReady == false)
-                  OutlinedButton.icon(
-                    onPressed: _downloadLocalAi,
-                    icon: const Icon(Icons.download),
-                    label: Text(
-                      '${_localModel.label}の AI をダウンロード（約${_localModel.sizeGb.toStringAsFixed(1)}GB）',
-                    ),
-                  ),
-                if (_downloadError != null)
-                  Text(
-                    _downloadError!,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-              ],
-            ),
+          ),
+          const SizedBox(height: 16),
+          _buildMaker(theme, hasKey, redo: false),
         ],
       ],
     );
   }
+
+  static String _methodLabel(String? method) => switch (method) {
+    'app' => 'AI アプリ',
+    'local' => 'スマホの中',
+    _ => '自動',
+  };
+
+  /// 要約の種類・方法を選び、要約を始める部分。
+  Widget _buildMaker(ThemeData theme, bool hasKey, {required bool redo}) {
+    final method = _method;
+    final gap = const SizedBox(height: 12);
+    final styleField = DropdownButtonFormField<String>(
+      initialValue: _style.id,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: '要約の種類',
+        border: OutlineInputBorder(),
+      ),
+      items: [
+        for (final st in SummaryStyle.all)
+          DropdownMenuItem(value: st.id, child: Text(st.label)),
+      ],
+      onChanged: (id) {
+        if (id != null) _chooseStyle(SummaryStyle.byId(id));
+      },
+    );
+    if (method == null) {
+      // はじめての人には、3つの方法の違いを見せて選んでもらう。
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          styleField,
+          gap,
+          Text('要約の方法', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          for (final (id, icon, title, sub) in const [
+            ('auto', Icons.auto_awesome, '自動で要約（おすすめ）', 'ボタン1つ。質が高い'),
+            ('app', Icons.share, 'AI アプリで要約', 'Claude・ChatGPT などに渡す'),
+            ('local', Icons.phone_android, 'スマホの中の AI で要約', 'ネット不要。内容が外に出ない'),
+          ])
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: Icon(icon, color: theme.colorScheme.primary),
+                title: Text(title),
+                subtitle: Text(sub),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _chooseMethod(id),
+              ),
+            ),
+          Text(
+            '選んだ方法は次の会議でも使います。あとから切り替えられます。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.outline,
+            ),
+          ),
+        ],
+      );
+    }
+    final big = FilledButton.styleFrom(minimumSize: const Size.fromHeight(52));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        styleField,
+        gap,
+        DropdownButtonFormField<String>(
+          initialValue: method,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: '要約の方法',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 'auto', child: Text('自動で要約（おすすめ）')),
+            DropdownMenuItem(value: 'app', child: Text('AI アプリで要約')),
+            DropdownMenuItem(value: 'local', child: Text('スマホの中の AI で要約')),
+          ],
+          onChanged: (v) {
+            if (v != null) _chooseMethod(v);
+          },
+        ),
+        gap,
+        if (method == 'auto') ...[
+          FilledButton.icon(
+            style: big,
+            onPressed: _summarize,
+            icon: const Icon(Icons.auto_awesome),
+            label: Text(redo ? '要約し直す' : '要約する'),
+          ),
+          if (!hasKey)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '先に設定（最初の画面の右上の歯車）で、サーバーかキーを入れてください。',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+        ],
+        if (method == 'app') ...[
+          FilledButton.icon(
+            style: big,
+            onPressed: _shareToClaudeApp,
+            icon: const Icon(Icons.share),
+            label: const Text('AI アプリに送る'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _pasteSummary,
+            icon: const Icon(Icons.content_paste),
+            label: const Text('コピーした要約を貼り付けて保存'),
+          ),
+          TextButton.icon(
+            onPressed: _copyPrompt,
+            icon: const Icon(Icons.copy_all),
+            label: const Text('送り先に無いときは：指示と文字起こしをコピー'),
+          ),
+        ],
+        if (method == 'local') ...[
+          SegmentedButton<LocalModel>(
+            showSelectedIcon: false,
+            segments: [
+              for (final m in LocalModel.values)
+                ButtonSegment(value: m, label: Text(m.label)),
+            ],
+            selected: {_localModel},
+            onSelectionChanged: _downloadPercent != null
+                ? null
+                : (v) => _chooseLocalModel(v.first),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _localModel == LocalModel.precise
+                ? '高精度：漢字がより正確。時間は標準の約2倍。'
+                : '標準：速くて軽い。漢字の間違いが気になるときは高精度に。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.outline,
+            ),
+          ),
+          gap,
+          if (_downloadPercent != null) ...[
+            LinearProgressIndicator(value: _downloadPercent! / 100),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(child: Text('ダウンロード中… $_downloadPercent%')),
+                TextButton(
+                  onPressed: () => _downloadCancel?.cancel(),
+                  child: const Text('やめる'),
+                ),
+              ],
+            ),
+          ] else if (_localReady == true) ...[
+            FilledButton.icon(
+              style: big,
+              onPressed: _summarizeLocal,
+              icon: const Icon(Icons.phone_android),
+              label: Text(redo ? 'スマホの中で要約し直す' : 'スマホの中で要約する'),
+            ),
+            TextButton(
+              onPressed: _removeLocalAi,
+              child: const Text('AI を消して容量を空ける'),
+            ),
+          ] else if (_localReady == false)
+            FilledButton.tonalIcon(
+              style: big,
+              onPressed: _downloadLocalAi,
+              icon: const Icon(Icons.download),
+              label: Text(
+                'AI をダウンロード（約${_localModel.sizeGb.toStringAsFixed(1)}GB・Wi-Fi で）',
+              ),
+            ),
+          if (_downloadError != null)
+            Text(
+              _downloadError!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+        ],
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _showMethodHelp(method),
+            icon: const Icon(Icons.help_outline),
+            label: const Text('この方法の説明と使い方'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 方法ごとの詳しい説明と使い方を、下から出す画面で見せる。
+  void _showMethodHelp(String method) {
+    final card = switch (method) {
+      'app' => _appHelp,
+      'local' => _localHelp,
+      _ => _autoHelp,
+    };
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.75,
+        maxChildSize: 0.95,
+        builder: (c, controller) => ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+          children: [card],
+        ),
+      ),
+    );
+  }
+
+  Widget get _autoHelp => const _SummaryMethodCard(
+    icon: Icons.auto_awesome,
+    title: '自動で要約（おすすめ）',
+    description:
+        'このアプリの中で、ネットの無料 AI が議事録を書きます。'
+        'ボタン1つで終わり、録音後に会議を開くと自動で始まります。'
+        '日本語が得意な AI を自動で選び、長い会議は分けて読むので内容が抜けにくくなっています。\n'
+        '向いている場面：ふだんの会議。\n'
+        '注意：混んでいると失敗することがあります。'
+        '送った内容がサービス改善に使われることがあるので、社外秘の会議には「スマホの中の AI」がおすすめです。',
+    howTo: [
+      Text(
+        '1. 設定でサーバーのアドレスと招待コード（または自分のキー）を入れておく\n'
+        '2. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
+        '3. 作り直したいときは「要約を作り直す」から押します\n'
+        '4. 失敗したときは、少し待ってからもう一度押すか、ほかの方法を使います',
+      ),
+      SizedBox(height: 12),
+      Text('【自分のキーを使う人：キーの作り方】'),
+      Text(
+        '1. openrouter.ai を開き、右上の「Sign up」から Google アカウントで無料登録する\n'
+        '2.「Create API key」を押す',
+      ),
+      _HelpImage('assets/help/openrouter_1.png'),
+      Text(
+        '3. Name は好きな名前、Expiration は「No expiration」、Credit limit は「No limit」にして「Create」',
+      ),
+      _HelpImage('assets/help/openrouter_2.png'),
+      Text(
+        '4.「sk-or-v1-」で始まるキーをコピーし、設定の「詳しい設定」→「OpenRouter API キー」に貼り付けて保存\n'
+        '　※閉じると二度と見られないので先にコピー。忘れたら「Keys」から作り直せます',
+      ),
+    ],
+    actions: [],
+  );
+
+  Widget get _appHelp => const _SummaryMethodCard(
+    icon: Icons.share,
+    title: 'AI アプリで要約',
+    description:
+        'スマホに入っている AI アプリ（Claude・ChatGPT・Copilot など、無料プランで大丈夫）に文字起こしを渡して、議事録を書いてもらいます。'
+        'できあがった要約をコピーして、このアプリに貼り付けて保存します。\n'
+        '向いている場面：自動が混んでいて失敗するとき、使い慣れた AI で書きたいとき。\n'
+        '注意：アプリを行き来する手間があります。',
+    howTo: [
+      Text(
+        '1.「AI アプリに送る」を押す\n'
+        '2. 共有先の一覧から AI アプリを選び、送信する\n'
+        '　※一覧に無いときは「指示と文字起こしをコピー」を押し、AI の入力欄に貼り付けて送信\n'
+        '3. AI が書き終えたら、その文章を長押しして「コピー」\n'
+        '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
+      ),
+    ],
+    actions: [],
+  );
+
+  Widget get _localHelp => _SummaryMethodCard(
+    icon: Icons.phone_android,
+    title: 'スマホの中の AI で要約',
+    description:
+        'インターネットを使わず、スマホの中で AI（Google が無料で公開している小型の AI「Gemma 4」）が議事録を書きます。'
+        'キーも回数の制限もなく、会議の内容がスマホの外に出ません。\n'
+        '向いている場面：社外秘の会議、電波が無い場所。\n'
+        '注意：はじめに1回だけ AI のダウンロードが必要です（Wi-Fi で。標準は約${LocalModel.standard.sizeGb.toStringAsFixed(1)}GB、高精度は約${LocalModel.precise.sizeGb.toStringAsFixed(1)}GB）。'
+        '自動より質は落ち、時間もかかります（1時間の会議で10〜20分ほど）。要約中はこの画面を開いたままにしてください。',
+    howTo: const [
+      Text(
+        '1.「AI をダウンロード」を押す（Wi-Fi で。数分〜数十分）\n'
+        '2. 終わったら「スマホの中で要約する」を押す\n'
+        '3. 書き終わるまで、この画面を開いたままにする',
+      ),
+    ],
+    actions: const [],
+  );
 
   Widget _buildTranscript() {
     final theme = Theme.of(context);
@@ -1370,6 +1467,7 @@ class _SummaryMethodCard extends StatelessWidget {
               // 開閉部分の上下の線を消して、カードになじませる。
               data: theme.copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
+                initiallyExpanded: actions.isEmpty,
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(bottom: 8),
                 leading: const Icon(Icons.help_outline),
