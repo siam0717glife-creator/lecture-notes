@@ -63,6 +63,9 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   OnDeviceAi? _localAi;
 
   /// 要約の方法（auto / app / local、未選択は null）と、③で使う AI。
+  /// 表示中の会議（名前を変えると入れ替わる）。
+  late Lecture _lec = widget.lecture;
+
   late String? _method =
       widget.settings.summaryMethod == 'local' && !OnDeviceAi.supported
       ? null
@@ -113,7 +116,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   String? _translateProgress;
   String? _translateError;
 
-  bool get _isForeign => MeetingLanguage.isForeign(widget.lecture.language);
+  bool get _isForeign => MeetingLanguage.isForeign(_lec.language);
 
   /// 訳が今の文字起こしと行の並びが合っているときだけ使う。
   String? get _validTranslation {
@@ -148,13 +151,13 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   }
 
   Future<void> _load() async {
-    final transcript = await widget.store.readTranscript(widget.lecture);
-    final summary = await widget.store.readSummary(widget.lecture);
-    final names = await widget.store.readSpeakerNames(widget.lecture);
-    final starts = await widget.store.readLineStarts(widget.lecture);
-    final translation = await widget.store.readTranslation(widget.lecture);
+    final transcript = await widget.store.readTranscript(_lec);
+    final summary = await widget.store.readSummary(_lec);
+    final names = await widget.store.readSpeakerNames(_lec);
+    final starts = await widget.store.readLineStarts(_lec);
+    final translation = await widget.store.readTranslation(_lec);
     var hasAudio = false;
-    final audio = widget.lecture.audioFile;
+    final audio = _lec.audioFile;
     if (await audio.exists() && await audio.length() > 44) {
       try {
         await _player.setFilePath(audio.path);
@@ -221,7 +224,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               }
             },
           );
-      await widget.store.saveTranslation(widget.lecture, ja);
+      await widget.store.saveTranslation(_lec, ja);
       if (mounted) {
         setState(() {
           _translation = ja;
@@ -248,12 +251,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     }
     _runSummary(
       FreeSummarizer.fromSettings(widget.settings).summarize(
-        title: widget.lecture.title,
+        title: _lec.title,
         transcript: _summaryInput,
         system: _system,
         extraRules: LectureNotePrompt.termsRule(widget.settings.terms),
-        date: widget.lecture.createdAt,
-        duration: widget.lecture.duration,
+        date: _lec.createdAt,
+        duration: _lec.duration,
       ),
     );
   }
@@ -268,11 +271,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final ai = _localAi ??= OnDeviceAi(_localModel);
     _runSummary(
       LocalSummarizer(ai.generate, modelName: ai.name).summarize(
-        title: widget.lecture.title,
+        title: _lec.title,
         transcript: _summaryInput,
         system: _system,
-        date: widget.lecture.createdAt,
-        duration: widget.lecture.duration,
+        date: _lec.createdAt,
+        duration: _lec.duration,
       ),
       onFinished: () async {
         // メモリを多く使うので、終わったら閉じる。
@@ -377,7 +380,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         await onFinished?.call();
         final text = buffer.toString().trim();
         if (text.isNotEmpty) {
-          await widget.store.saveSummary(widget.lecture, text);
+          await widget.store.saveSummary(_lec, text);
         }
         if (mounted) {
           setState(() {
@@ -392,11 +395,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   }
 
   String get _promptText => LectureNotePrompt.build(
-    title: widget.lecture.title,
+    title: _lec.title,
     transcript: _summaryInput,
     system: _system,
-    date: widget.lecture.createdAt,
-    duration: widget.lecture.duration,
+    date: _lec.createdAt,
+    duration: _lec.duration,
   );
 
   /// 共有先に無い AI でも使えるよう、指示と文字起こしをまとめてコピーする。
@@ -411,7 +414,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   Future<void> _shareToClaudeApp() async {
     final text = _promptText;
     await SharePlus.instance.share(
-      ShareParams(text: text, subject: '${widget.lecture.title} の議事録'),
+      ShareParams(text: text, subject: '${_lec.title} の議事録'),
     );
   }
 
@@ -426,7 +429,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       );
       return;
     }
-    await widget.store.saveSummary(widget.lecture, text);
+    await widget.store.saveSummary(_lec, text);
     if (!mounted) return;
     setState(() => _summary = text);
     ScaffoldMessenger.of(context)
@@ -470,12 +473,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     if (result == null) return;
     final edited = TranscriptEdit.editLine(raw, _lineStarts, index, result);
     await widget.store.save(
-      widget.lecture,
+      _lec,
       transcript: edited.transcript,
       lineStarts: edited.starts,
     );
     // 原文を直したので、古い訳は消す（もう一度訳せる）。
-    await widget.store.saveTranslation(widget.lecture, null);
+    await widget.store.saveTranslation(_lec, null);
     if (mounted) {
       setState(() {
         _transcript = edited.transcript;
@@ -534,7 +537,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       c.dispose();
     }
     if (ok != true) return;
-    await widget.store.saveSpeakerNames(widget.lecture, names);
+    await widget.store.saveSpeakerNames(_lec, names);
     if (mounted) setState(() => _names = names);
   }
 
@@ -548,8 +551,8 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   Future<void> _shareAudio() async {
     await SharePlus.instance.share(
       ShareParams(
-        files: [XFile(widget.lecture.audioFile.path, mimeType: 'audio/wav')],
-        subject: '${widget.lecture.title} の録音',
+        files: [XFile(_lec.audioFile.path, mimeType: 'audio/wav')],
+        subject: '${_lec.title} の録音',
       ),
     );
   }
@@ -575,14 +578,79 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     if (ok == true) {
       await _player.stop();
       await _summarySub?.cancel();
-      await widget.store.delete(widget.lecture);
+      await widget.store.delete(_lec);
       if (mounted) Navigator.of(context).pop(true);
     }
   }
 
+  /// 会議名を変える。
+  Future<void> _rename() async {
+    final controller = TextEditingController(text: _lec.title);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('会議名を変える'),
+        content: TextField(controller: controller, autofocus: true),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('やめる'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (title == null || title.isEmpty || title == _lec.title) return;
+    final updated = await widget.store.rename(_lec, title);
+    if (mounted) setState(() => _lec = updated);
+  }
+
+  /// 要約の文章を直接直す。
+  Future<void> _editSummary() async {
+    final controller = TextEditingController(text: _summary ?? '');
+    final text = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (c) => Scaffold(
+          appBar: AppBar(
+            title: const Text('要約を直す'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, controller.text.trim()),
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: controller,
+              autofocus: true,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                helperText: '[12:34] のような時刻は、残すと再生ボタンになります',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+    if (text == null || text.isEmpty || text == _summary) return;
+    await widget.store.saveSummary(_lec, text);
+    if (mounted) setState(() => _summary = text);
+  }
+
   /// 要約を、共有メニューから LINE やメールなどに送る。
   Future<void> _shareSummary(String summary) async {
-    final l = widget.lecture;
+    final l = _lec;
     final date = '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}';
     await SharePlus.instance.share(
       ShareParams(
@@ -596,7 +664,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   Future<void> _shareWord(String summary) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final l = widget.lecture;
+      final l = _lec;
       final speakers = SpeakerNames.find(_transcript ?? '');
       final attendees = [for (final s in speakers) _names[s] ?? s];
       final bytes = DocxExport.build(
@@ -638,8 +706,13 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.lecture.title),
+          title: GestureDetector(onTap: _rename, child: Text(_lec.title)),
           actions: [
+            IconButton(
+              tooltip: '会議名を変える',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _rename,
+            ),
             if (_hasAudio)
               IconButton(
                 tooltip: '録音を共有',
@@ -737,18 +810,28 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                   ),
                   (Icons.send_outlined, '送る', () => _shareSummary(summary)),
                   (Icons.copy, 'コピー', () => _copy(summary)),
+                  (Icons.edit_outlined, '直す', _editSummary),
                 ]) ...[
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: action,
-                      icon: Icon(icon, size: 18),
-                      label: Text(label, overflow: TextOverflow.ellipsis),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 20),
+                          const SizedBox(height: 2),
+                          Text(label, overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
                     ),
                   ),
-                  if (label != 'コピー') const SizedBox(width: 8),
+                  if (label != '直す') const SizedBox(width: 8),
                 ],
               ],
             ),
@@ -1137,7 +1220,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             ),
             if (_isForeign || translation != null) ...[
               Text(
-                '話した言語：${MeetingLanguage.labelOf(widget.lecture.language)}',
+                '話した言語：${MeetingLanguage.labelOf(_lec.language)}',
                 style: TextStyle(color: theme.colorScheme.outline),
               ),
               const SizedBox(height: 8),

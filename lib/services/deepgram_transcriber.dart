@@ -226,6 +226,12 @@ class DeepgramTranscriber {
   }
 
   /// 残りの結果を受け取ってから接続を閉じる。
+  /// 一時停止の始め。話している途中の文を確定してもらう。
+  void finalize() => _channel?.sink.add(jsonEncode({'type': 'Finalize'}));
+
+  /// 一時停止中、音声を送らなくても接続が切られないよう合図を送る。
+  void keepAlive() => _channel?.sink.add(jsonEncode({'type': 'KeepAlive'}));
+
   Future<void> finish() async {
     _finishing = true;
     final channel = _channel;

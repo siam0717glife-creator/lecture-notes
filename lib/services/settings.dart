@@ -15,6 +15,7 @@ class AppSettings {
   static const _keyTerms = 'terms';
   static const _keySummaryStyle = 'summary_style';
   static const _keyInviteCode = 'invite_code';
+  static const _keyOnboarded = 'onboarded';
   static const defaultModel = 'nova-3';
 
   final SharedPreferences _prefs;
@@ -22,6 +23,10 @@ class AppSettings {
 
   static Future<AppSettings> load() async =>
       AppSettings(await SharedPreferences.getInstance());
+
+  /// はじめての人への案内を見終わったか。
+  bool get onboarded => _prefs.getBool(_keyOnboarded) ?? false;
+  Future<void> setOnboarded() => _prefs.setBool(_keyOnboarded, true);
 
   String get deepgramApiKey => _prefs.getString(_keyDeepgramApiKey) ?? '';
   Future<void> setDeepgramApiKey(String value) =>

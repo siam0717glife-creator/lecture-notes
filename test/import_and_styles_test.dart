@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lecture_notes/services/audio_import.dart';
 import 'package:lecture_notes/services/deepgram_transcriber.dart';
 import 'package:lecture_notes/services/lecture_note_prompt.dart';
+import 'package:lecture_notes/services/lecture_store.dart';
 import 'package:lecture_notes/services/settings.dart';
 import 'package:lecture_notes/services/summary_styles.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,5 +79,15 @@ void main() {
     final s = await AppSettings.load();
     await s.setTermsText('山田太郎\n株式会社サンプル、見積書\n\n山田太郎 ');
     expect(s.terms, ['山田太郎', '株式会社サンプル', '見積書']);
+  });
+
+  test('会議名を変えても中身は残る', () async {
+    final store = LectureStore(Directory.systemTemp.createTempSync('rename'));
+    var l = await store.create(title: '前の名前');
+    l = await store.save(l, transcript: 'こんにちは');
+    final renamed = await store.rename(l, '新しい名前');
+    final list = await store.list();
+    expect(list.single.title, '新しい名前');
+    expect(await store.readTranscript(renamed), 'こんにちは');
   });
 }

@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'screens/lecture_detail_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/recording_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/audio_import.dart';
@@ -125,6 +126,48 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<List<Lecture>> _lectures = widget.store.list();
 
   void _reload() => setState(() => _lectures = widget.store.list());
+
+  @override
+  void initState() {
+    super.initState();
+    // はじめて開いたときは、使い方の案内を見せる。
+    if (!widget.settings.onboarded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showGuide());
+    }
+  }
+
+  /// 使い方の案内を見せる。初回は、終わったら設定に進めるようにする。
+  Future<void> _showGuide() async {
+    final first = !widget.settings.onboarded;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (c) => OnboardingScreen(onDone: () => Navigator.pop(c)),
+      ),
+    );
+    await widget.settings.setOnboarded();
+    if (!mounted || !first) return;
+    if (!widget.settings.canTranscribe) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('はじめに設定をしましょう'),
+          content: const Text('文字起こしと要約を使うには、サーバーのアドレスと招待コード（または自分のキー）が必要です。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('あとで'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('設定する'),
+            ),
+          ],
+        ),
+      );
+      if (go == true) await _openSettings();
+    }
+  }
 
   Future<void> _openSettings() async {
     await Navigator.of(context).push(
@@ -491,7 +534,16 @@ class _HomeScreenState extends State<HomeScreen> {
         );
     const gap = SizedBox(width: 12, height: 12);
     return Scaffold(
-      appBar: AppBar(title: const Text('議事録')),
+      appBar: AppBar(
+        title: const Text('議事録'),
+        actions: [
+          IconButton(
+            tooltip: '使い方',
+            icon: const Icon(Icons.help_outline),
+            onPressed: _showGuide,
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Lecture>>(
         future: _lectures,
         builder: (context, snap) {

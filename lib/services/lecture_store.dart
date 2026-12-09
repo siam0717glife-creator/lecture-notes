@@ -107,6 +107,20 @@ class LectureStore {
     return updated;
   }
 
+  /// 会議名を変える。
+  Future<Lecture> rename(Lecture lecture, String title) async {
+    final updated = Lecture(
+      id: lecture.id,
+      title: title,
+      createdAt: lecture.createdAt,
+      duration: lecture.duration,
+      dir: lecture.dir,
+      language: lecture.language,
+    );
+    await updated.metaFile.writeAsString(jsonEncode(updated.toJson()));
+    return updated;
+  }
+
   /// 保存済みの会議を新しい順に返す。
   Future<List<Lecture>> list() async {
     final lectures = <Lecture>[];

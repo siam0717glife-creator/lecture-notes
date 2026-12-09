@@ -49,6 +49,10 @@ class _RecordingScreenState extends State<RecordingScreen>
   Future<void> _writeChain = Future.value();
 
   bool _starting = true;
+
+  /// 一時停止中は、マイクの音を文字起こしにも録音ファイルにも入れない。
+  bool _paused = false;
+  Timer? _keepAlive;
   bool _stopping = false;
   bool _offline = false;
   String? _error;
@@ -110,6 +114,7 @@ class _RecordingScreenState extends State<RecordingScreen>
         ),
       );
       _audioSub = audio.listen((chunk) {
+        if (_paused) return;
         _audioBytes += chunk.length;
         transcriber.sendAudio(chunk);
         _writeChain = _writeChain.then((_) => wav.add(chunk));
@@ -172,7 +177,7 @@ class _RecordingScreenState extends State<RecordingScreen>
 
   /// 経過時間に対して音声が足りなければ、その間は録音が止まっていた。
   void _checkAudioGap() {
-    if (!_stopwatch.isRunning || _stopping) return;
+    if (!_stopwatch.isRunning || _stopping || _paused) return;
     final audioSeconds = _audioBytes / (DeepgramTranscriber.sampleRate * 2);
     final gap = _stopwatch.elapsedMilliseconds / 1000 - audioSeconds;
     _baseGap ??= gap;
@@ -180,6 +185,27 @@ class _RecordingScreenState extends State<RecordingScreen>
     if (lost >= 5 && lost > _lostSeconds && mounted) {
       setState(() => _lostSeconds = lost);
     }
+  }
+
+  /// 休憩などで録音を止める・続ける。止めている間の時間は録音の長さに入れない。
+  void _togglePause() {
+    final transcriber = _transcriber;
+    if (transcriber == null || _stopping) return;
+    setState(() {
+      _paused = !_paused;
+      if (_paused) {
+        _stopwatch.stop();
+        transcriber.finalize();
+        _keepAlive = Timer.periodic(
+          const Duration(seconds: 5),
+          (_) => transcriber.keepAlive(),
+        );
+      } else {
+        _keepAlive?.cancel();
+        _keepAlive = null;
+        _stopwatch.start();
+      }
+    });
   }
 
   void _onConnection(bool connected) {
@@ -204,6 +230,7 @@ class _RecordingScreenState extends State<RecordingScreen>
     setState(() => _stopping = true);
     _stopwatch.stop();
     _ticker?.cancel();
+    _keepAlive?.cancel();
     await _recorder.stop();
     await _audioSub?.cancel();
     await _transcriber?.finish();
@@ -230,6 +257,7 @@ class _RecordingScreenState extends State<RecordingScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _keepAlive?.cancel();
     _audioSub?.cancel();
     _eventSub?.cancel();
     _connectionSub?.cancel();
@@ -262,6 +290,7 @@ class _RecordingScreenState extends State<RecordingScreen>
           children: [
             _StatusBar(
               recording: !_starting && !_stopping && _error == null,
+              paused: _paused,
               elapsed: _formatElapsed(_stopwatch.elapsed),
             ),
             if (_offline && _error == null)
@@ -310,7 +339,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                   ? const Center(child: CircularProgressIndicator())
                   : ListView(
                       controller: _scroll,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                       children: [
                         for (final line in _buffer.finals)
                           Padding(
@@ -337,15 +366,34 @@ class _RecordingScreenState extends State<RecordingScreen>
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: !_recordingStarted
             ? null
-            : FloatingActionButton.extended(
-                onPressed: _stopping ? null : _stop,
-                icon: _stopping
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.stop),
-                label: Text(_stopping ? '保存中…' : '録音を終える'),
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  FloatingActionButton.extended(
+                    heroTag: 'pause',
+                    onPressed: _stopping ? null : _togglePause,
+                    backgroundColor: _paused
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.secondaryContainer,
+                    foregroundColor: _paused
+                        ? theme.colorScheme.onPrimary
+                        : theme.colorScheme.onSecondaryContainer,
+                    icon: Icon(_paused ? Icons.mic : Icons.pause),
+                    label: Text(_paused ? '続きを録音' : '一時停止'),
+                  ),
+                  const SizedBox(width: 12),
+                  FloatingActionButton.extended(
+                    heroTag: 'stop',
+                    onPressed: _stopping ? null : _stop,
+                    icon: _stopping
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.stop),
+                    label: Text(_stopping ? '保存中…' : '録音を終える'),
+                  ),
+                ],
               ),
       ),
     );
@@ -354,25 +402,37 @@ class _RecordingScreenState extends State<RecordingScreen>
 
 class _StatusBar extends StatelessWidget {
   final bool recording;
+  final bool paused;
   final String elapsed;
-  const _StatusBar({required this.recording, required this.elapsed});
+  const _StatusBar({
+    required this.recording,
+    required this.elapsed,
+    this.paused = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final active = recording && !paused;
     return Container(
       width: double.infinity,
-      color: recording ? scheme.errorContainer : scheme.surfaceContainerHighest,
+      color: active ? scheme.errorContainer : scheme.surfaceContainerHighest,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
           Icon(
-            recording ? Icons.fiber_manual_record : Icons.pause,
-            color: recording ? scheme.error : scheme.outline,
+            active ? Icons.fiber_manual_record : Icons.pause,
+            color: active ? scheme.error : scheme.outline,
             size: 18,
           ),
           const SizedBox(width: 8),
-          Text(recording ? '録音・文字起こし中' : '停止中'),
+          Text(
+            active
+                ? '録音・文字起こし中'
+                : paused
+                ? '一時停止中（録音していません）'
+                : '停止中',
+          ),
           const Spacer(),
           Text(
             elapsed,
