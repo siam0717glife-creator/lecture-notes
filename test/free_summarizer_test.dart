@@ -180,4 +180,15 @@ void main() {
     expect(ja, '話者1：こんにちは。\n予算は100万円です。\n話者2：わかりました');
     await server.close(force: true);
   });
+
+  test('サーバーの1日の上限は、ほかの AI を試さずにそのまま伝える', () {
+    const body =
+        '{"error":{"code":"daily_limit","message":"今日の要約・翻訳の利用回数の上限（150回）に達しました。"}}';
+    expect(FreeSummarizer.isDailyLimit(body), isTrue);
+    expect(FreeSummarizer.describeHttpError(429, body), contains('上限'));
+    expect(
+      FreeSummarizer.isDailyLimit('{"error":{"message":"busy"}}'),
+      isFalse,
+    );
+  });
 }

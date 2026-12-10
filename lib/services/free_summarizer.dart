@@ -307,7 +307,9 @@ class FreeSummarizer {
       if (res.statusCode != 200) {
         final body = await res.transform(utf8.decoder).join();
         final message = describeHttpError(res.statusCode, body);
-        if (res.statusCode == 401 || res.statusCode == 403) {
+        if (res.statusCode == 401 ||
+            res.statusCode == 403 ||
+            isDailyLimit(body)) {
           throw SummarizeException(message);
         }
         throw _Retry(message);
@@ -351,7 +353,20 @@ class FreeSummarizer {
         (choice['message'] as Map?)?['content'] as String?;
   }
 
+  /// サーバーの「今日の回数の上限」による断りか。ほかの AI を試しても無駄なので止める。
+  static bool isDailyLimit(String body) {
+    try {
+      return ((jsonDecode(body) as Map)['error'] as Map?)?['code'] ==
+          'daily_limit';
+    } catch (_) {
+      return false;
+    }
+  }
+
   static String describeHttpError(int status, String body) {
+    if (isDailyLimit(body)) {
+      return ((jsonDecode(body) as Map)['error'] as Map)['message'] as String;
+    }
     String? detail;
     try {
       detail =

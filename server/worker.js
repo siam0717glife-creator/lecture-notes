@@ -10,6 +10,13 @@
 //   SUMMARY_MODELS     … （省略可）有料の AI を使うときだけ入れる。カンマ区切りで、前から順に試す
 //                        例: anthropic/claude-haiku-4.5,deepseek/deepseek-chat-v3.1
 //                        入れなければ、無料の AI をアプリが選んで使う（お金はかからない）
+//
+// 使いすぎ防止（1つの招待コードが1日に使える回数）:
+//   KV の「USAGE」をつなぐと、回数を数えて上限で止める。つながなければ上限なし。
+//   LIMIT_TRANSCRIBE_PER_DAY … （省略可）文字起こしを始められる回数。既定 30
+//   LIMIT_AI_PER_DAY         … （省略可）要約・翻訳で AI に頼める回数。既定 150
+//                              （長い会議は分けて頼むので、1回の要約で数回〜十数回使う）
+//   日付は日本時間で切り替わる。
 
 export default {
   async fetch(request, env) {
@@ -23,6 +30,8 @@ export default {
         return json({ error: { message: '招待コードが違います。アプリの設定を確認してください。' } }, 401);
       }
       if (request.method === 'POST' && url.pathname === '/deepgram/token') {
+        const over = await countUse(env, code, 'transcribe', limit(env.LIMIT_TRANSCRIBE_PER_DAY, 30));
+        if (over) return over;
         return deepgramToken(env);
       }
       if (request.method === 'GET' && url.pathname === '/api/v1/models') {
@@ -45,6 +54,8 @@ export default {
         });
       }
       if (request.method === 'POST' && url.pathname === '/api/v1/chat/completions') {
+        const over = await countUse(env, code, 'ai', limit(env.LIMIT_AI_PER_DAY, 150));
+        if (over) return over;
         return chat(request, env, code);
       }
       return json({ error: { message: 'Not found' } }, 404);
@@ -53,6 +64,34 @@ export default {
     }
   },
 };
+
+function limit(value, fallback) {
+  const n = parseInt(value, 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/**
+ * 招待コードごとに、今日（日本時間）使った回数を1つ増やす。
+ * 上限を超えていたら、断る答えを返す。KV（USAGE）がつながっていなければ数えない。
+ */
+async function countUse(env, code, kind, max) {
+  if (!env.USAGE) return null;
+  const day = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const key = `${day}:${kind}:${code}`;
+  const used = parseInt((await env.USAGE.get(key)) || '0', 10);
+  if (used >= max) {
+    const what = kind === 'transcribe' ? '文字起こし' : '要約・翻訳';
+    return json({
+      error: {
+        code: 'daily_limit',
+        message: `今日の${what}の利用回数の上限（${max}回）に達しました。明日またお使いください。`,
+      },
+    }, 429);
+  }
+  // 2日たったら自動で消える。
+  await env.USAGE.put(key, String(used + 1), { expirationTtl: 2 * 24 * 3600 });
+  return null;
+}
 
 /** 有料の AI を使う設定なら、その一覧。無料で使うなら null。 */
 function paidModels(env) {
