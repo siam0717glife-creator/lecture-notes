@@ -146,9 +146,15 @@ void main() {
     await tapText(t, '録音を始める');
     expect(find.text('会議名'), findsOneWidget);
     await shot(t, 'record_title');
-    await tapText(t, '録音を始める');
+    await t.tap(find.widgetWithText(FilledButton, '録音を始める'));
     await wait(t, 6000);
     await shot(t, 'record_error');
+    // つながらなかったことを伝え、戻れるボタンが出ている。
+    expect(
+      find.text('戻る').evaluate().length +
+          find.text('保存して終える').evaluate().length,
+      greaterThan(0),
+    );
     final back = find.text('戻る');
     final save = find.text('保存して終える');
     if (back.evaluate().isNotEmpty) {
