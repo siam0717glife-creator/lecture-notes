@@ -155,6 +155,7 @@ void main() {
       if (back.evaluate().isNotEmpty || save.evaluate().isNotEmpty) break;
     }
     await shot(t, 'record_error');
+    expect(find.textContaining('鍵'), findsOneWidget);
     expect(
       back.evaluate().length + save.evaluate().length,
       greaterThan(0),
@@ -168,6 +169,8 @@ void main() {
     await wait(t, 3000);
     await shot(t, 'after_record');
     expect(find.text('ファイルから作る'), findsOneWidget);
+    // 録音できなかった会議は一覧に残らない。
+    expect(find.text('会議の一覧（1件）'), findsOneWidget);
 
     // 使い方をもう一度見られる
     await t.tap(find.byTooltip('使い方'));

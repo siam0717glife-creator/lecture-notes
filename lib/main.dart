@@ -376,6 +376,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, setDialog) => AlertDialog(
           title: const Text('会議名'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

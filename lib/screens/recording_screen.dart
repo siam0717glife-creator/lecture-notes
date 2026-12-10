@@ -221,8 +221,25 @@ class _RecordingScreenState extends State<RecordingScreen>
     if (!mounted) return;
     setState(() {
       _starting = false;
-      _error = e.toString();
+      _error = friendlyError(e);
     });
+  }
+
+  /// 技術的なエラーの文を、利用者にわかる言葉に直す。
+  static String friendlyError(Object e) {
+    final text = e.toString();
+    if (text.contains('401') || text.contains('403')) {
+      return '文字起こしの鍵（キー・招待コード）が正しくないようです。設定を確認してください。';
+    }
+    if (text.contains('402')) {
+      return '文字起こしサービスの残高が足りないようです。';
+    }
+    if (text.contains('WebSocket') ||
+        text.contains('SocketException') ||
+        text.contains('Connection')) {
+      return '文字起こしのサーバーにつながりませんでした。通信を確認して、もう一度お試しください。';
+    }
+    return text;
   }
 
   Future<void> _stop() async {
@@ -264,6 +281,11 @@ class _RecordingScreenState extends State<RecordingScreen>
     _transcriber?.dispose();
     _recorder.dispose();
     _scroll.dispose();
+    // 録音を始められずに戻ったときは、空の会議を残さない。
+    final lecture = _lecture;
+    if (!_recordingStarted && lecture != null) {
+      widget.store.delete(lecture).catchError((_) {});
+    }
     BackgroundRecording.stop();
     super.dispose();
   }
@@ -329,7 +351,17 @@ class _RecordingScreenState extends State<RecordingScreen>
                   TextButton(
                     onPressed: _recordingStarted
                         ? _stop
-                        : () => Navigator.of(context).pop(),
+                        : () async {
+                            // 空の会議を消してから戻る（一覧に残さない）。
+                            final lecture = _lecture;
+                            _lecture = null;
+                            if (lecture != null) {
+                              await widget.store
+                                  .delete(lecture)
+                                  .catchError((_) {});
+                            }
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
                     child: Text(_recordingStarted ? '保存して終える' : '戻る'),
                   ),
                 ],
