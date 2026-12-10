@@ -28,8 +28,11 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         // 今のスマホ（64ビットの ARM）向けだけにして小さくする。
-        ndk {
-            abiFilters += listOf("arm64-v8a")
+        // 仮想スマホでの試験（ALL_ABIS を付けて動かす）では、パソコン向けの部品も入れる。
+        if (System.getenv("ALL_ABIS") == null) {
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
         }
     }
 

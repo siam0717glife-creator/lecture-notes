@@ -1,0 +1,83 @@
+name: 仮想スマホで動作確認
+
+on:
+  push:
+    branches: [on-device-ai]
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ALL_ABIS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: 仮想スマホを速く動かす設定
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: flutter pub get
+      - run: flutter build apk --debug
+      - name: 仮想 Android で試験
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            adb shell pm grant jp.lecturenotes.lecture_notes android.permission.RECORD_AUDIO
+            adb shell pm grant jp.lecturenotes.lecture_notes android.permission.POST_NOTIFICATIONS || true
+            flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk 2>&1 | tee drive.log
+            adb logcat -d > logcat.txt || true
+            grep -q "All tests passed" drive.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: |
+            screenshots/
+            drive.log
+            logcat.txt
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: 仮想 iPhone を起動
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID"
+          xcrun simctl privacy "$UDID" grant microphone jp.lecturenotes.lectureNotes || true
+      - name: 仮想 iPhone で試験
+        run: |
+          flutter drive -d "$UDID" --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart 2>&1 | tee drive.log
+          grep -q "All tests passed" drive.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screens
+          path: |
+            screenshots/
+            drive.log
