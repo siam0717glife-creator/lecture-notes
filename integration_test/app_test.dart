@@ -19,8 +19,12 @@ void main() {
     }
   }
 
+  // 画面の保存は、撮影係（flutter drive）がいるときだけ行う。
+  const takeShots = bool.fromEnvironment('SHOTS');
+
   Future<void> shot(WidgetTester t, String name) async {
     await wait(t, 800);
+    if (!takeShots) return;
     if (Platform.isAndroid && shotCount == 0) {
       await binding.convertFlutterSurfaceToImage();
       await wait(t, 300);

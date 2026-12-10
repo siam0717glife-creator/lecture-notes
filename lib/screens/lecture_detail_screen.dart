@@ -469,7 +469,8 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         ],
       ),
     );
-    controller.dispose();
+    // 閉じる動きが終わるまで入力欄が使うので、少し待ってから片付ける。
+    Future.delayed(const Duration(seconds: 1), controller.dispose);
     if (result == null) return;
     final edited = TranscriptEdit.editLine(raw, _lineStarts, index, result);
     await widget.store.save(
@@ -534,7 +535,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
     };
     for (final c in controllers.values) {
-      c.dispose();
+      Future.delayed(const Duration(seconds: 1), c.dispose);
     }
     if (ok != true) return;
     await widget.store.saveSpeakerNames(_lec, names);
@@ -603,7 +604,8 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         ],
       ),
     );
-    controller.dispose();
+    // 閉じる動きが終わるまで入力欄が使うので、少し待ってから片付ける。
+    Future.delayed(const Duration(seconds: 1), controller.dispose);
     if (title == null || title.isEmpty || title == _lec.title) return;
     final updated = await widget.store.rename(_lec, title);
     if (mounted) setState(() => _lec = updated);
@@ -642,7 +644,8 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         ),
       ),
     );
-    controller.dispose();
+    // 閉じる動きが終わるまで入力欄が使うので、少し待ってから片付ける。
+    Future.delayed(const Duration(seconds: 1), controller.dispose);
     if (text == null || text.isEmpty || text == _summary) return;
     await widget.store.saveSummary(_lec, text);
     if (mounted) setState(() => _summary = text);

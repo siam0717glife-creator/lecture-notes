@@ -426,6 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('よく出る言葉'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -457,7 +458,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (ok == true) await widget.settings.setTermsText(controller.text);
-    controller.dispose();
+    // 閉じる動きが終わるまで入力欄が使うので、少し待ってから片付ける。
+    Future.delayed(const Duration(seconds: 1), controller.dispose);
     if (ok == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${widget.settings.terms.length}個の言葉を登録しました')),
