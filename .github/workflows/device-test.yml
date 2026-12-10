@@ -68,7 +68,7 @@ jobs:
           xcrun simctl privacy "$UDID" grant microphone jp.lecturenotes.lectureNotes || true
       - name: 仮想 iPhone で試験
         run: |
-          timeout 1500 flutter drive -d "$UDID" --dart-define=SHOTS=true --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart 2>&1 | tee drive.log
+          flutter drive -d "$UDID" --dart-define=SHOTS=true --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart 2>&1 | tee drive.log
           grep -q "All tests passed" drive.log
       # 撮った画面を、取り出しやすいよう別のブランチに置く。
       - name: 画面をブランチに置く

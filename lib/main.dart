@@ -125,7 +125,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late Future<List<Lecture>> _lectures = widget.store.list();
 
-  void _reload() => setState(() => _lectures = widget.store.list());
+  void _reload() => setState(() {
+    _lectures = widget.store.list();
+  });
 
   @override
   void initState() {
