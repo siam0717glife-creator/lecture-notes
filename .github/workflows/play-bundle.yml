@@ -1,0 +1,41 @@
+name: Google Play 用のファイルを作る
+
+# 手で実行したときだけ動く（Actions → この名前 → Run workflow）。
+# アップロード用の鍵は Secrets（UPLOAD_KEYSTORE_BASE64 / UPLOAD_STORE_PASSWORD /
+# UPLOAD_KEY_PASSWORD）から読み、リポジトリには置かない。
+on:
+  workflow_dispatch:
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: 鍵を取り出す
+        env:
+          KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "Secrets に UPLOAD_KEYSTORE_BASE64 がありません"; exit 1; fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "UPLOAD_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - run: flutter pub get
+      # versionCode はストアに出すたびに増やす必要があるので、実行回数を使う
+      - run: flutter build appbundle --release --build-number=${{ github.run_number }}
+        env:
+          # ストアは機種ごとに必要な部分だけ配るので、全種類の CPU 向けに作る
+          ALL_ABIS: '1'
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: google-play-aab
+          path: build/app/outputs/bundle/release/app-release.aab

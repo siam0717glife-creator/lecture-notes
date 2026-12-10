@@ -46,6 +46,17 @@ android {
             keyAlias = "lecture-notes"
             keyPassword = "lecturenotes"
         }
+        // Google Play に出すときだけ使う「アップロード用の鍵」。
+        // 鍵は公開リポジトリに置かず、GitHub の Secrets から渡す（Play 用ビルドのみ）。
+        val uploadStore = System.getenv("UPLOAD_KEYSTORE_PATH")
+        if (uploadStore != null) {
+            create("upload") {
+                storeFile = file(uploadStore)
+                storePassword = System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     // スマホの中の AI の部品が大きいので、圧縮して入れる（アプリのファイルを小さくして、
@@ -61,7 +72,8 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("upload")
+                ?: signingConfigs.getByName("release")
             // コードを縮める処理（R8）が shared_preferences などのプラグインの
             // 呼び出し先まで消してしまい、起動時に NoSuchMethodError になったため無効にする。
             isMinifyEnabled = false
