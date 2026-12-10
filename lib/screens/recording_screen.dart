@@ -329,7 +329,7 @@ class _RecordingScreenState extends State<RecordingScreen>
                   TextButton(
                     onPressed: _recordingStarted
                         ? _stop
-                        : () => Navigator.of(context).pop(false),
+                        : () => Navigator.of(context).pop(),
                     child: Text(_recordingStarted ? '保存して終える' : '戻る'),
                   ),
                 ],

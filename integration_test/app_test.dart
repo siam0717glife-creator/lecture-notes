@@ -147,16 +147,19 @@ void main() {
     expect(find.text('会議名'), findsOneWidget);
     await shot(t, 'record_title');
     await t.tap(find.widgetWithText(FilledButton, '録音を始める'));
-    await wait(t, 6000);
-    await shot(t, 'record_error');
-    // つながらなかったことを伝え、戻れるボタンが出ている。
-    expect(
-      find.text('戻る').evaluate().length +
-          find.text('保存して終える').evaluate().length,
-      greaterThan(0),
-    );
+    // つながらなかったことを伝え、戻れるボタンが出るまで待つ（最大30秒）。
     final back = find.text('戻る');
     final save = find.text('保存して終える');
+    for (var i = 0; i < 60; i++) {
+      await wait(t, 500);
+      if (back.evaluate().isNotEmpty || save.evaluate().isNotEmpty) break;
+    }
+    await shot(t, 'record_error');
+    expect(
+      back.evaluate().length + save.evaluate().length,
+      greaterThan(0),
+      reason: '録音できないときに、戻るボタンが出ること',
+    );
     if (back.evaluate().isNotEmpty) {
       await t.tap(back);
     } else if (save.evaluate().isNotEmpty) {
@@ -164,6 +167,7 @@ void main() {
     }
     await wait(t, 3000);
     await shot(t, 'after_record');
+    expect(find.text('ファイルから作る'), findsOneWidget);
 
     // 使い方をもう一度見られる
     await t.tap(find.byTooltip('使い方'));

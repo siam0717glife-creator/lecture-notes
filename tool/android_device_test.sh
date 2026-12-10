@@ -12,4 +12,4 @@ PKG=jp.lecturenotes.lecture_notes
 done) &
 timeout 1200 flutter test integration_test/app_test.dart -d emulator-5554 2>&1 | tee drive.log
 adb logcat -d -t 3000 > logcat.txt || true
-grep -Eq "All tests passed|test passed|tests passed" drive.log
+grep -Eq "All tests passed|🎉 1 test passed" drive.log && ! grep -Eq "\(failed\)|[0-9]+ failed" drive.log
