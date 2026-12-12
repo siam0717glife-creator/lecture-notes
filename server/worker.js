@@ -123,7 +123,7 @@ async function deepgramToken(env) {
   const res = await fetch('https://api.deepgram.com/v1/auth/grant', {
     method: 'POST',
     headers: {
-      authorization: `Token ${env.DEEPGRAM_API_KEY}`,
+      authorization: `Token ${env.DEEPGRAM_API_KEY.trim()}`,
       'content-type': 'application/json',
     },
     body: JSON.stringify({ ttl_seconds: 600 }),
