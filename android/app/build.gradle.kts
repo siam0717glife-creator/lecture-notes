@@ -16,7 +16,12 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "jp.lecturenotes.lecture_notes"
+        // Google Play 版は別の名前にして、試作版（直接入れる版）と同じスマホに並べて入れられるようにする
+        applicationId = if (System.getenv("UPLOAD_KEYSTORE_PATH") != null) {
+            "jp.glife.gijiroku"
+        } else {
+            "jp.lecturenotes.lecture_notes"
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 30 // スマホの中の AI（LiteRT）は Android 11 以上が必要
