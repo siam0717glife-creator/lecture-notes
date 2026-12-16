@@ -27,7 +27,10 @@ class BackgroundRecording {
         allowWakeLock: true,
         allowWifiLock: true,
         allowAutoRestart: false,
-        stopWithTask: true,
+        // true にすると、ホームに戻った瞬間（アプリの画面が見えなくなった時）に
+        // この仕組みが止まってしまう。履歴から消したときに止めるのは
+        // AndroidManifest の android:stopWithTask="true" が受け持つ。
+        stopWithTask: false,
       ),
     );
   }
