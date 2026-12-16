@@ -45,7 +45,11 @@ class ServerClient {
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) {
-        throw ServerException(_message(res.statusCode, body));
+        throw ServerException(
+          _message(res.statusCode, body),
+          // 招待コードの間違いや今日の上限は、何度やり直しても直らない。
+          fatal: res.statusCode == 401 || res.statusCode == 429,
+        );
       }
       return jsonDecode(body) as Map<String, dynamic>;
     } on SocketException {
@@ -68,7 +72,10 @@ class ServerClient {
 
 class ServerException implements Exception {
   final String message;
-  const ServerException(this.message);
+
+  /// やり直しても直らない断り（招待コードの間違い・今日の上限）。
+  final bool fatal;
+  const ServerException(this.message, {this.fatal = false});
   @override
   String toString() => message;
 }

@@ -314,8 +314,12 @@ class FreeSummarizer {
         }
         throw _Retry(message);
       }
+      // 返事が途中で止まったまま待ち続けないよう、2分なにも届かなければあきらめる。
       await for (final line
-          in res.transform(utf8.decoder).transform(const LineSplitter())) {
+          in res
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .timeout(const Duration(minutes: 2))) {
         if (!line.startsWith('data:')) {
           continue; // 「: OPENROUTER PROCESSING」などは読み飛ばす
         }
@@ -334,6 +338,8 @@ class FreeSummarizer {
       throw _Retry('通信が切れました。');
     } on HttpException {
       throw _Retry('通信が切れました。');
+    } on TimeoutException {
+      throw _Retry('AI から返事が来なくなりました。');
     } finally {
       client.close(force: true);
     }

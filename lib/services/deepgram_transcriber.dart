@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:web_socket_channel/io.dart';
 
+import 'server_client.dart';
+
 /// 音声認識から届いた1件の結果。
 class TranscriptEvent {
   final String text;
@@ -60,6 +62,11 @@ class DeepgramTranscriber {
 
   /// 言葉の登録を断られたら、登録なしでつなぐ。
   bool _useKeyterms = true;
+
+  /// サーバーからもらった合い鍵（10分有効）。つなぎ直しのたびにもらうと
+  /// 1日の回数を使い切ってしまうので、有効なうちは使い回す。
+  String? _token;
+  DateTime? _tokenAt;
 
   DeepgramTranscriber({
     this.keyterms = const [],
@@ -141,7 +148,7 @@ class DeepgramTranscriber {
 
   Future<void> _open() async {
     final auth = fetchToken != null
-        ? 'Bearer ${await fetchToken!()}'
+        ? 'Bearer ${await _getToken()}'
         : 'Token $apiKey';
     final channel = IOWebSocketChannel.connect(
       endpoint ??
@@ -154,7 +161,13 @@ class DeepgramTranscriber {
       // 電波が切れたことに早く気づけるよう、定期的に相手の応答を確かめる。
       pingInterval: const Duration(seconds: 5),
     );
-    await channel.ready;
+    try {
+      await channel.ready;
+    } catch (_) {
+      // 合い鍵が古くなって断られたかもしれないので、次は新しくもらう。
+      _token = null;
+      rethrow;
+    }
     if (_finishing && _reconnecting) {
       // つなぎ直している間に録音が終わった。
       await channel.sink.close();
@@ -186,6 +199,19 @@ class DeepgramTranscriber {
     _pendingBytes = 0;
   }
 
+  Future<String> _getToken() async {
+    final at = _tokenAt;
+    if (_token != null &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 8)) {
+      return _token!;
+    }
+    final token = await fetchToken!();
+    _token = token;
+    _tokenAt = DateTime.now();
+    return token;
+  }
+
   /// 通信が切れたら、つながるまで間隔を空けながら何度でもつなぎ直す。
   Future<void> _reconnect() async {
     if (_reconnecting) return;
@@ -199,7 +225,12 @@ class DeepgramTranscriber {
         await _open();
         _setConnected(true);
         break;
-      } catch (_) {
+      } catch (e) {
+        if (e is ServerException && e.fatal) {
+          // 今日の上限などで、つなぎ直せない。画面に知らせて止める。
+          if (!_events.isClosed) _events.addError(e);
+          break;
+        }
         if (wait < const Duration(seconds: 8)) wait *= 2;
       }
     }

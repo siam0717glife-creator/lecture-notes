@@ -48,6 +48,9 @@ class _RecordingScreenState extends State<RecordingScreen>
   Timer? _ticker;
   Future<void> _writeChain = Future.value();
 
+  /// 保存を1つずつ順に行う（同時に書くと、古い内容が後から上書きすることがある）。
+  Future<void> _saveChain = Future.value();
+
   bool _starting = true;
 
   /// 一時停止中は、マイクの音を文字起こしにも録音ファイルにも入れない。
@@ -152,12 +155,20 @@ class _RecordingScreenState extends State<RecordingScreen>
     );
     if (event.isFinal && _lecture != null) {
       // 途中で落ちても消えないよう、文が確定するたびに保存する。
-      widget.store.save(
-        _lecture!,
-        transcript: _buffer.finalText,
-        duration: _stopwatch.elapsed,
-        lineStarts: _buffer.starts,
-      );
+      final lecture = _lecture!;
+      final transcript = _buffer.finalText;
+      final duration = _stopwatch.elapsed;
+      final starts = List<double?>.of(_buffer.starts);
+      _saveChain = _saveChain
+          .then(
+            (_) => widget.store.save(
+              lecture,
+              transcript: transcript,
+              duration: duration,
+              lineStarts: starts,
+            ),
+          )
+          .catchError((_) => lecture);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
@@ -256,6 +267,7 @@ class _RecordingScreenState extends State<RecordingScreen>
     _buffer.flushInterim();
     await _writeChain;
     await _wav?.close();
+    await _saveChain;
     Lecture? saved;
     if (_lecture != null) {
       saved = await widget.store.save(
