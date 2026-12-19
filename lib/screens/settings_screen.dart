@@ -114,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           section(
             Icons.cloud_outlined,
             'サーバーにつなぐ',
-            'アドレスと招待コードを入れると、キーなしで文字起こしと要約が使えます。',
+            '招待コードを入れると、文字起こしと要約が使えます。アドレスは最初から入っているので、そのままで大丈夫です。',
           ),
           TextField(
             controller: _server,

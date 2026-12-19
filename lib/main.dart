@@ -154,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('はじめに設定をしましょう'),
-          content: const Text('文字起こしと要約を使うには、サーバーのアドレスと招待コード（または自分のキー）が必要です。'),
+          content: const Text('文字起こしと要約を使うには、設定で招待コード（または自分のキー）を入れてください。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),

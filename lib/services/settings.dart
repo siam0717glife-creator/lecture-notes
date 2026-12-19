@@ -62,8 +62,15 @@ class AppSettings {
   Future<void> setSummaryStyle(String value) =>
       _prefs.setString(_keySummaryStyle, value);
 
-  /// 中継サーバーのアドレス（例: https://gijiroku-server.xxx.workers.dev）。
-  String get serverUrl => _prefs.getString(_keyServerUrl) ?? '';
+  /// 運営者のサーバー。最初から入れておき、利用者は招待コードを入れるだけで使える。
+  static const defaultServerUrl =
+      'https://gijiroku-server.siam0717glife.workers.dev';
+
+  /// 中継サーバーのアドレス。空にしたときも運営者のサーバーを使う。
+  String get serverUrl {
+    final v = _prefs.getString(_keyServerUrl) ?? '';
+    return v.isEmpty ? defaultServerUrl : v;
+  }
   Future<void> setServerUrl(String value) {
     var v = value.trim();
     while (v.endsWith('/')) {
