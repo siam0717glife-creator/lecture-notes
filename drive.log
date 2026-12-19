@@ -1,0 +1,70 @@
+Resolving dependencies...
+Downloading packages...
+  android_file_picker 2.1.1 (2.4.1 available)
+  archive 4.5.2 (4.7.1 available)
+  background_downloader 9.7.1 (9.8.1 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.1 available)
+  crypto 3.0.7 (3.0.8 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  cupertino_ui 1.1.7 (1.1.8 available)
+  dbus 0.8.0 (0.8.1 available)
+  file_picker 13.1.0 (13.6.3 available)
+  file_picker_darwin 2.3.2 (2.7.1 available)
+  file_picker_linux 2.0.2 (2.1.0 available)
+  file_picker_platform_interface 4.2.0 (4.5.0 available)
+  file_picker_web 4.2.0 (4.4.0 available)
+  flutter_edge_ai 2.8.0 (2.9.3 available)
+  flutter_edge_ai_litertlm 1.23.0 (1.24.1 available)
+  hooks 2.0.2 (2.2.0 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+  jni 1.1.0 (1.3.0 available)
+  jni_flutter 1.0.4+1 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  litertlm_dart 0.20.1 (0.20.2+1 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.12.0 (1.14.0 available)
+  meta 1.18.3 (1.19.0 available)
+  objective_c 9.5.0 (9.6.4 available)
+  path_provider 2.1.6 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.6.0 (2.6.1 available)
+  path_provider_linux 2.2.2 (2.2.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.0.2 (7.3.0 available)
+  posix 6.5.2 (6.5.4 available)
+  record 7.1.2 (7.2.0 available)
+  record_android 2.2.0 (2.3.0 available)
+  record_linux 2.1.3 (2.2.0 available)
+  record_platform_interface 2.1.0 (2.2.0 available)
+  record_use 0.6.0 (1.1.1 available)
+  record_web 2.1.3 (2.2.1 available)
+  record_windows 2.3.0 (2.4.0 available)
+  shared_preferences_android 2.5.0 (2.5.5 available)
+  shared_preferences_foundation 2.5.7 (2.6.2 available)
+  synchronized 3.5.0 (3.6.1+3 available)
+  test_api 0.7.12 (0.7.16 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  uuid 4.6.0 (4.7.0 available)
+  vector_math 2.4.0 (2.4.4 available)
+  web 1.1.1 (1.1.2 available)
+  windows_file_picker 2.0.1 (2.2.0 available)
+  xml 7.0.1 (7.2.0 available)
+Got dependencies!
+51 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Running Xcode build...                                          
+Xcode build done.                                           285.0s
+VMServiceFlutterDriver: Connecting to Flutter application at http://127.0.0.1:52947/nUn5xBNlw98=/
+VMServiceFlutterDriver: Isolate found with number: 8490518742826887
+VMServiceFlutterDriver: Isolate 8490518742826887 is runnable.
+VMServiceFlutterDriver: Isolate is paused at start.
+VMServiceFlutterDriver: Attempting to resume isolate
+flutter: 00:00 +0: ふだんの操作を一通り
+VMServiceFlutterDriver: Connected to Flutter application.
+VMServiceFlutterDriver: request_data message is taking a long time to complete...
+flutter: UnifiedModelManager initialized
+flutter: 01:26 +1: (tearDownAll)
+flutter: 01:27 +2: All tests passed!
+All tests passed.
