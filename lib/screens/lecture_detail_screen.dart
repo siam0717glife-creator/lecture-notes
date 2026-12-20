@@ -22,6 +22,7 @@ import '../services/settings.dart';
 import '../services/transcript_edit.dart';
 import '../services/transcript_translator.dart';
 import 'settings_screen.dart';
+import '../services/l10n.dart';
 
 /// 保存した会議の要約と文字起こし全文を表示する画面。
 ///
@@ -183,8 +184,9 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         _summarizeLocal();
       }
     }
-    // 日本語以外の会議は、訳もまだ無ければ自動で日本語に訳す。
-    if (_isForeign &&
+    // 日本語以外の会議は、訳もまだ無ければ自動で日本語に訳す（日本語表示のときだけ）。
+    if (L10n.isJa &&
+        _isForeign &&
         translation == null &&
         transcript.trim().isNotEmpty &&
         widget.settings.canSummarize) {
@@ -206,7 +208,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     setState(() {
       _translating = true;
       _translateError = null;
-      _translateProgress = '日本語に訳しています…';
+      _translateProgress = tr('日本語に訳しています…', 'Translating into Japanese…');
     });
     try {
       final raw = _transcript ?? '';
@@ -219,7 +221,10 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             onProgress: (done, total) {
               if (mounted && total > 1) {
                 setState(
-                  () => _translateProgress = '日本語に訳しています…（$done / $total）',
+                  () => _translateProgress = tr(
+                    '日本語に訳しています…（$done / $total）',
+                    'Translating into Japanese… ($done / $total)',
+                  ),
                 );
               }
             },
@@ -301,7 +306,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       if (mounted) setState(() => _localReady = true);
     } catch (e) {
       if (mounted && !cancel.isCancelled) {
-        setState(() => _downloadError = 'ダウンロードできませんでした: $e');
+        setState(
+          () => _downloadError = tr(
+            'ダウンロードできませんでした: $e',
+            'Could not download: $e',
+          ),
+        );
       }
     } finally {
       if (mounted) {
@@ -317,15 +327,20 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        content: const Text('スマホの中の AI を消して、容量を空けますか？\n使うときはもう一度ダウンロードが必要です。'),
+        content: Text(
+          tr(
+            'スマホの中の AI を消して、容量を空けますか？\n使うときはもう一度ダウンロードが必要です。',
+            'Delete the on-device AI to free up space?\nYou will need to download it again to use it.',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('やめる'),
+            child: Text(tr('やめる', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('消す'),
+            child: Text(tr('消す', 'Delete')),
           ),
         ],
       ),
@@ -386,7 +401,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
           setState(() {
             _summarizing = false;
             _summary = text.isEmpty ? previous : text;
-            if (text.isEmpty) _summaryError = '要約が空でした。もう一度試してください。';
+            if (text.isEmpty) {
+              _summaryError = tr(
+                '要約が空でした。もう一度試してください。',
+                'The summary was empty. Please try again.',
+              );
+            }
           });
         }
       },
@@ -406,7 +426,14 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   void _copyPrompt() {
     Clipboard.setData(ClipboardData(text: _promptText));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('コピーしました。AI の入力欄に貼り付けて送信してください')),
+      SnackBar(
+        content: Text(
+          tr(
+            'コピーしました。AI の入力欄に貼り付けて送信してください',
+            'Copied. Paste it into the AI app and send.',
+          ),
+        ),
+      ),
     );
   }
 
@@ -414,7 +441,10 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   Future<void> _shareToClaudeApp() async {
     final text = _promptText;
     await SharePlus.instance.share(
-      ShareParams(text: text, subject: '${_lec.title} の議事録'),
+      ShareParams(
+        text: text,
+        subject: tr('${_lec.title} の議事録', 'Minutes: ${_lec.title}'),
+      ),
     );
   }
 
@@ -425,15 +455,23 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     if (!mounted) return;
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('コピーされた文章がありません。AI アプリで要約をコピーしてください。')),
+        SnackBar(
+          content: Text(
+            tr(
+              'コピーされた文章がありません。AI アプリで要約をコピーしてください。',
+              'Nothing has been copied. Copy the summary in the AI app first.',
+            ),
+          ),
+        ),
       );
       return;
     }
     await widget.store.saveSummary(_lec, text);
     if (!mounted) return;
     setState(() => _summary = text);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('要約を保存しました')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr('要約を保存しました', 'Summary saved'))));
   }
 
   /// 文字起こしの1行を直す。空にして保存するとその行を消す。
@@ -447,24 +485,27 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final result = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('文を直す'),
+        title: Text(tr('文を直す', 'Edit sentence')),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLines: null,
-          decoration: const InputDecoration(
-            helperText: '空にして保存すると、この文を消します',
+          decoration: InputDecoration(
+            helperText: tr(
+              '空にして保存すると、この文を消します',
+              'Save it empty to delete this sentence',
+            ),
             border: OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
-            child: const Text('やめる'),
+            child: Text(tr('やめる', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, controller.text),
-            child: const Text('保存'),
+            child: Text(tr('保存', 'Save')),
           ),
         ],
       ),
@@ -498,7 +539,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('話者の名前'),
+        title: Text(tr('話者の名前', 'Speaker names')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -510,7 +551,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                     controller: controllers[s],
                     decoration: InputDecoration(
                       labelText: s,
-                      hintText: '例：田中',
+                      hintText: tr('例：田中', 'e.g. Tanaka'),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -521,11 +562,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('やめる'),
+            child: Text(tr('やめる', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('保存'),
+            child: Text(tr('保存', 'Save')),
           ),
         ],
       ),
@@ -553,7 +594,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(_lec.audioFile.path, mimeType: 'audio/wav')],
-        subject: '${_lec.title} の録音',
+        subject: tr('${_lec.title} の録音', 'Recording: ${_lec.title}'),
       ),
     );
   }
@@ -562,16 +603,21 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('この会議を削除しますか？'),
-        content: const Text('文字起こし・要約・録音が消えます。元に戻せません。'),
+        title: Text(tr('この会議を削除しますか？', 'Delete this meeting?')),
+        content: Text(
+          tr(
+            '文字起こし・要約・録音が消えます。元に戻せません。',
+            'The transcript, summary and recording will be deleted. This cannot be undone.',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('やめる'),
+            child: Text(tr('やめる', 'Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('削除'),
+            child: Text(tr('削除', 'Delete')),
           ),
         ],
       ),
@@ -590,16 +636,16 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final title = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('会議名を変える'),
+        title: Text(tr('会議名を変える', 'Rename meeting')),
         content: TextField(controller: controller, autofocus: true),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
-            child: const Text('やめる'),
+            child: Text(tr('やめる', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, controller.text.trim()),
-            child: const Text('保存'),
+            child: Text(tr('保存', 'Save')),
           ),
         ],
       ),
@@ -619,11 +665,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         fullscreenDialog: true,
         builder: (c) => Scaffold(
           appBar: AppBar(
-            title: const Text('要約を直す'),
+            title: Text(tr('要約を直す', 'Edit summary')),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c, controller.text.trim()),
-                child: const Text('保存'),
+                child: Text(tr('保存', 'Save')),
               ),
             ],
           ),
@@ -635,9 +681,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               maxLines: null,
               expands: true,
               textAlignVertical: TextAlignVertical.top,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 border: OutlineInputBorder(),
-                helperText: '[12:34] のような時刻は、残すと再生ボタンになります',
+                helperText: tr(
+                  '[12:34] のような時刻は、残すと再生ボタンになります',
+                  'Times like [12:34] become play buttons if you keep them',
+                ),
               ),
             ),
           ),
@@ -658,7 +707,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     await SharePlus.instance.share(
       ShareParams(
         text: '${l.title}（$date）\n\n$summary',
-        subject: '${l.title} の議事録',
+        subject: tr('${l.title} の議事録', 'Minutes: ${l.title}'),
       ),
     );
   }
@@ -689,18 +738,24 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             ),
           ],
-          subject: '${l.title} の議事録',
+          subject: tr('${l.title} の議事録', 'Minutes: ${l.title}'),
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Word ファイルを作れませんでした: $e')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Word ファイルを作れませんでした: $e', 'Could not create the Word file: $e'),
+          ),
+        ),
+      );
     }
   }
 
   void _copy(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('コピーしました')));
+        .showSnackBar(SnackBar(content: Text(tr('コピーしました', 'Copied'))));
   }
 
   @override
@@ -712,26 +767,26 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
           title: GestureDetector(onTap: _rename, child: Text(_lec.title)),
           actions: [
             IconButton(
-              tooltip: '会議名を変える',
+              tooltip: tr('会議名を変える', 'Rename meeting'),
               icon: const Icon(Icons.edit_outlined),
               onPressed: _rename,
             ),
             if (_hasAudio)
               IconButton(
-                tooltip: '録音を共有',
+                tooltip: tr('録音を共有', 'Share recording'),
                 icon: const Icon(Icons.ios_share),
                 onPressed: _shareAudio,
               ),
             IconButton(
-              tooltip: '削除',
+              tooltip: tr('削除', 'Delete'),
               icon: const Icon(Icons.delete_outline),
               onPressed: _delete,
             ),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
             tabs: [
-              Tab(text: '要約'),
-              Tab(text: '文字起こし'),
+              Tab(text: tr('要約', 'Summary')),
+              Tab(text: tr('文字起こし', 'Transcript')),
             ],
           ),
         ),
@@ -750,7 +805,10 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Text(
-          '文字起こしが無いので、要約できません。',
+          tr(
+            '文字起こしが無いので、要約できません。',
+            'There is no transcript, so it cannot be summarized.',
+          ),
           style: TextStyle(color: theme.colorScheme.outline),
         ),
       );
@@ -772,7 +830,11 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(_progress ?? '要約を書いています…')),
+                  Expanded(
+                    child: Text(
+                      _progress ?? tr('要約を書いています…', 'Writing the summary…'),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -811,9 +873,13 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                     'Word',
                     () => _shareWord(summary),
                   ),
-                  (Icons.send_outlined, '送る', () => _shareSummary(summary)),
-                  (Icons.copy, 'コピー', () => _copy(summary)),
-                  (Icons.edit_outlined, '直す', _editSummary),
+                  (
+                    Icons.send_outlined,
+                    tr('送る', 'Send'),
+                    () => _shareSummary(summary),
+                  ),
+                  (Icons.copy, tr('コピー', 'Copy'), () => _copy(summary)),
+                  (Icons.edit_outlined, tr('直す', 'Edit'), _editSummary),
                 ]) ...[
                   Expanded(
                     child: OutlinedButton(
@@ -834,7 +900,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                       ),
                     ),
                   ),
-                  if (label != '直す') const SizedBox(width: 8),
+                  if (label != tr('直す', 'Edit')) const SizedBox(width: 8),
                 ],
               ],
             ),
@@ -844,8 +910,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               Text(
                 [
                   if (_hasAudio && SummaryTimes.hasTimes(summary))
-                    '▶ の時刻を押すと、その場面の録音が流れます。',
-                  if (_usedModel != null) '使った AI: $_usedModel',
+                    tr(
+                      '▶ の時刻を押すと、その場面の録音が流れます。',
+                      'Tap a ▶ time to play that part of the recording.',
+                    ),
+                  if (_usedModel != null)
+                    tr('使った AI: $_usedModel', 'AI used: $_usedModel'),
                 ].join('\n'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,
@@ -858,9 +928,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 leading: const Icon(Icons.refresh),
-                title: const Text('要約を作り直す'),
+                title: Text(tr('要約を作り直す', 'Redo the summary')),
                 subtitle: Text(
-                  '種類: ${_style.label}・方法: ${_methodLabel(_method)}',
+                  tr(
+                    '種類: ${_style.label}・方法: ${_methodLabel(_method)}',
+                    'Type: ${_style.label} · Method: ${_methodLabel(_method)}',
+                  ),
                 ),
                 expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -871,10 +944,16 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             ),
           ],
         ] else if (!_summarizing) ...[
-          Text('要約を作る', style: theme.textTheme.titleLarge),
+          Text(
+            tr('要約を作る', 'Create a summary'),
+            style: theme.textTheme.titleLarge,
+          ),
           const SizedBox(height: 4),
           Text(
-            '種類と方法を選んで、ボタンを押してください。',
+            tr(
+              '種類と方法を選んで、ボタンを押してください。',
+              'Choose a type and method, then press the button.',
+            ),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -887,9 +966,9 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
   }
 
   static String _methodLabel(String? method) => switch (method) {
-    'app' => 'AI アプリ',
-    'local' => 'スマホの中',
-    _ => '自動',
+    'app' => tr('AI アプリ', 'AI app'),
+    'local' => tr('スマホの中', 'On device'),
+    _ => tr('自動', 'Automatic'),
   };
 
   /// 要約の種類・方法を選び、要約を始める部分。
@@ -899,8 +978,8 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     final styleField = DropdownButtonFormField<String>(
       initialValue: _style.id,
       isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: '要約の種類',
+      decoration: InputDecoration(
+        labelText: tr('要約の種類', 'Summary type'),
         border: OutlineInputBorder(),
       ),
       items: [
@@ -918,12 +997,33 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         children: [
           styleField,
           gap,
-          Text('要約の方法', style: theme.textTheme.titleSmall),
+          Text(
+            tr('要約の方法', 'Summary method'),
+            style: theme.textTheme.titleSmall,
+          ),
           const SizedBox(height: 8),
-          for (final (id, icon, title, sub) in const [
-            ('auto', Icons.auto_awesome, '自動で要約（おすすめ）', 'ボタン1つ。質が高い'),
-            ('app', Icons.share, 'AI アプリで要約', 'Claude・ChatGPT などに渡す'),
-            ('local', Icons.phone_android, 'スマホの中の AI で要約', 'ネット不要。内容が外に出ない'),
+          for (final (id, icon, title, sub) in [
+            (
+              'auto',
+              Icons.auto_awesome,
+              tr('自動で要約（おすすめ）', 'Automatic summary (recommended)'),
+              tr('ボタン1つ。質が高い', 'One tap. High quality'),
+            ),
+            (
+              'app',
+              Icons.share,
+              tr('AI アプリで要約', 'Summarize in an AI app'),
+              tr('Claude・ChatGPT などに渡す', 'Hand off to Claude, ChatGPT, etc.'),
+            ),
+            (
+              'local',
+              Icons.phone_android,
+              tr('スマホの中の AI で要約', 'Summarize with on-device AI'),
+              tr(
+                'ネット不要。内容が外に出ない',
+                'No internet needed. Content stays on the phone',
+              ),
+            ),
           ])
             if (id != 'local' || OnDeviceAi.supported)
               Card(
@@ -937,7 +1037,10 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 ),
               ),
           Text(
-            '選んだ方法は次の会議でも使います。あとから切り替えられます。',
+            tr(
+              '選んだ方法は次の会議でも使います。あとから切り替えられます。',
+              'The chosen method is used for future meetings too. You can change it later.',
+            ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.outline,
             ),
@@ -954,17 +1057,23 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
         DropdownButtonFormField<String>(
           initialValue: method,
           isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: '要約の方法',
+          decoration: InputDecoration(
+            labelText: tr('要約の方法', 'Summary method'),
             border: OutlineInputBorder(),
           ),
           items: [
-            const DropdownMenuItem(value: 'auto', child: Text('自動で要約（おすすめ）')),
-            const DropdownMenuItem(value: 'app', child: Text('AI アプリで要約')),
+            DropdownMenuItem(
+              value: 'auto',
+              child: Text(tr('自動で要約（おすすめ）', 'Automatic summary (recommended)')),
+            ),
+            DropdownMenuItem(
+              value: 'app',
+              child: Text(tr('AI アプリで要約', 'Summarize in an AI app')),
+            ),
             if (OnDeviceAi.supported)
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: 'local',
-                child: Text('スマホの中の AI で要約'),
+                child: Text(tr('スマホの中の AI で要約', 'Summarize with on-device AI')),
               ),
           ],
           onChanged: (v) {
@@ -977,13 +1086,18 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             style: big,
             onPressed: _summarize,
             icon: const Icon(Icons.auto_awesome),
-            label: Text(redo ? '要約し直す' : '要約する'),
+            label: Text(
+              redo ? tr('要約し直す', 'Summarize again') : tr('要約する', 'Summarize'),
+            ),
           ),
           if (!hasKey)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                '先に設定（最初の画面の右上の歯車）で、サーバーかキーを入れてください。',
+                tr(
+                  '先に設定（最初の画面の右上の歯車）で、サーバーかキーを入れてください。',
+                  'First enter a server or keys in Settings (gear icon at the top right of the first screen).',
+                ),
                 style: TextStyle(color: theme.colorScheme.error),
               ),
             ),
@@ -993,18 +1107,25 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             style: big,
             onPressed: _shareToClaudeApp,
             icon: const Icon(Icons.share),
-            label: const Text('AI アプリに送る'),
+            label: Text(tr('AI アプリに送る', 'Send to an AI app')),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _pasteSummary,
             icon: const Icon(Icons.content_paste),
-            label: const Text('コピーした要約を貼り付けて保存'),
+            label: Text(
+              tr('コピーした要約を貼り付けて保存', 'Paste the copied summary and save'),
+            ),
           ),
           TextButton.icon(
             onPressed: _copyPrompt,
             icon: const Icon(Icons.copy_all),
-            label: const Text('送り先に無いときは：指示と文字起こしをコピー'),
+            label: Text(
+              tr(
+                '送り先に無いときは：指示と文字起こしをコピー',
+                'If the app is not listed: copy the instructions and transcript',
+              ),
+            ),
           ),
         ],
         if (method == 'local') ...[
@@ -1022,8 +1143,14 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
           const SizedBox(height: 4),
           Text(
             _localModel == LocalModel.precise
-                ? '高精度：漢字がより正確。時間は標準の約2倍。'
-                : '標準：速くて軽い。漢字の間違いが気になるときは高精度に。',
+                ? tr(
+                    '高精度：漢字がより正確。時間は標準の約2倍。',
+                    'High accuracy: more accurate kanji. Takes about twice as long as Standard.',
+                  )
+                : tr(
+                    '標準：速くて軽い。漢字の間違いが気になるときは高精度に。',
+                    'Standard: fast and light. Switch to High accuracy if kanji mistakes bother you.',
+                  ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.outline,
             ),
@@ -1034,10 +1161,17 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             const SizedBox(height: 4),
             Row(
               children: [
-                Expanded(child: Text('ダウンロード中… $_downloadPercent%')),
+                Expanded(
+                  child: Text(
+                    tr(
+                      'ダウンロード中… $_downloadPercent%',
+                      'Downloading… $_downloadPercent%',
+                    ),
+                  ),
+                ),
                 TextButton(
                   onPressed: () => _downloadCancel?.cancel(),
-                  child: const Text('やめる'),
+                  child: Text(tr('やめる', 'Cancel')),
                 ),
               ],
             ),
@@ -1046,11 +1180,15 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               style: big,
               onPressed: _summarizeLocal,
               icon: const Icon(Icons.phone_android),
-              label: Text(redo ? 'スマホの中で要約し直す' : 'スマホの中で要約する'),
+              label: Text(
+                redo
+                    ? tr('スマホの中で要約し直す', 'Summarize again on device')
+                    : tr('スマホの中で要約する', 'Summarize on device'),
+              ),
             ),
             TextButton(
               onPressed: _removeLocalAi,
-              child: const Text('AI を消して容量を空ける'),
+              child: Text(tr('AI を消して容量を空ける', 'Delete the AI to free space')),
             ),
           ] else if (_localReady == false)
             FilledButton.tonalIcon(
@@ -1058,7 +1196,10 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               onPressed: _downloadLocalAi,
               icon: const Icon(Icons.download),
               label: Text(
-                'AI をダウンロード（約${_localModel.sizeGb.toStringAsFixed(1)}GB・Wi-Fi で）',
+                tr(
+                  'AI をダウンロード（約${_localModel.sizeGb.toStringAsFixed(1)}GB・Wi-Fi で）',
+                  'Download the AI (about ${_localModel.sizeGb.toStringAsFixed(1)} GB, use Wi-Fi)',
+                ),
               ),
             ),
           if (_downloadError != null)
@@ -1073,7 +1214,9 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
           child: TextButton.icon(
             onPressed: () => _showMethodHelp(method),
             icon: const Icon(Icons.help_outline),
-            label: const Text('この方法の説明と使い方'),
+            label: Text(
+              tr('この方法の説明と使い方', 'About this method and how to use it'),
+            ),
           ),
         ),
       ],
@@ -1104,57 +1247,76 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
     );
   }
 
-  Widget get _autoHelp => const _SummaryMethodCard(
+  Widget get _autoHelp => _SummaryMethodCard(
     icon: Icons.auto_awesome,
-    title: '自動で要約（おすすめ）',
-    description:
-        'このアプリの中で、ネットの無料 AI が議事録を書きます。'
-        'ボタン1つで終わり、録音後に会議を開くと自動で始まります。'
-        '日本語が得意な AI を自動で選び、長い会議は分けて読むので内容が抜けにくくなっています。\n'
-        '向いている場面：ふだんの会議。\n'
-        '注意：混んでいると失敗することがあります。'
-        '送った内容がサービス改善に使われることがあるので、社外秘の会議には「スマホの中の AI」がおすすめです。',
+    title: tr('自動で要約（おすすめ）', 'Automatic summary (recommended)'),
+    description: tr(
+      'このアプリの中で、ネットの無料 AI が議事録を書きます。'
+          'ボタン1つで終わり、録音後に会議を開くと自動で始まります。'
+          '日本語が得意な AI を自動で選び、長い会議は分けて読むので内容が抜けにくくなっています。\n'
+          '向いている場面：ふだんの会議。\n'
+          '注意：混んでいると失敗することがあります。'
+          '送った内容がサービス改善に使われることがあるので、社外秘の会議には「スマホの中の AI」がおすすめです。',
+      'A free online AI writes the minutes inside this app. It takes one tap and starts automatically when you open a meeting after recording. It picks an AI that is good at Japanese and reads long meetings in parts so nothing is missed.\nBest for: everyday meetings.\nNote: it may fail when the service is busy. What you send may be used to improve the service, so for confidential meetings the on-device AI is recommended.',
+    ),
     howTo: [
       Text(
-        '1. 設定で招待コード（または自分のキー）を入れておく\n'
-        '2. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
-        '3. 作り直したいときは「要約を作り直す」から押します\n'
-        '4. 失敗したときは、少し待ってからもう一度押すか、ほかの方法を使います',
+        tr(
+          '1. 設定で招待コード（または自分のキー）を入れておく\n'
+              '2. 録音を終えると会議の画面が開き、自動で要約が始まります\n'
+              '3. 作り直したいときは「要約を作り直す」から押します\n'
+              '4. 失敗したときは、少し待ってからもう一度押すか、ほかの方法を使います',
+          '1. Enter an invite code (or your own keys) in Settings\n2. When you finish recording, the meeting opens and the summary starts automatically\n3. To redo it, use "Redo the summary"\n4. If it fails, wait a little and try again, or use another method',
+        ),
       ),
       SizedBox(height: 12),
-      Text('【自分のキーを使う人：キーの作り方】'),
+      Text(tr('【自分のキーを使う人：キーの作り方】', '[Using your own key: how to create one]')),
       Text(
-        '1. openrouter.ai を開き、右上の「Sign up」から Google アカウントで無料登録する\n'
-        '2.「Create API key」を押す',
+        tr(
+          '1. openrouter.ai を開き、右上の「Sign up」から Google アカウントで無料登録する\n'
+              '2.「Create API key」を押す',
+          '1. Open openrouter.ai and sign up for free with a Google account via "Sign up" at the top right\n2. Press "Create API key"',
+        ),
       ),
       _HelpImage('assets/help/openrouter_1.png'),
       Text(
-        '3. Name は好きな名前、Expiration は「No expiration」、Credit limit は「No limit」にして「Create」',
+        tr(
+          '3. Name は好きな名前、Expiration は「No expiration」、Credit limit は「No limit」にして「Create」',
+          '3. Enter any Name, set Expiration to "No expiration" and Credit limit to "No limit", then press "Create"',
+        ),
       ),
       _HelpImage('assets/help/openrouter_2.png'),
       Text(
-        '4.「sk-or-v1-」で始まるキーをコピーし、設定の「詳しい設定」→「OpenRouter API キー」に貼り付けて保存\n'
-        '　※閉じると二度と見られないので先にコピー。忘れたら「Keys」から作り直せます',
+        tr(
+          '4.「sk-or-v1-」で始まるキーをコピーし、設定の「詳しい設定」→「OpenRouter API キー」に貼り付けて保存\n'
+              '　※閉じると二度と見られないので先にコピー。忘れたら「Keys」から作り直せます',
+          '4. Copy the key starting with "sk-or-v1-" and paste it into Settings > Advanced settings > OpenRouter API key, then save\n   * You cannot see it again after closing, so copy it first. If you lose it, create a new one under "Keys"',
+        ),
       ),
     ],
     actions: [],
   );
 
-  Widget get _appHelp => const _SummaryMethodCard(
+  Widget get _appHelp => _SummaryMethodCard(
     icon: Icons.share,
-    title: 'AI アプリで要約',
-    description:
-        'スマホに入っている AI アプリ（Claude・ChatGPT・Copilot など、無料プランで大丈夫）に文字起こしを渡して、議事録を書いてもらいます。'
-        'できあがった要約をコピーして、このアプリに貼り付けて保存します。\n'
-        '向いている場面：自動が混んでいて失敗するとき、使い慣れた AI で書きたいとき。\n'
-        '注意：アプリを行き来する手間があります。',
+    title: tr('AI アプリで要約', 'Summarize in an AI app'),
+    description: tr(
+      'スマホに入っている AI アプリ（Claude・ChatGPT・Copilot など、無料プランで大丈夫）に文字起こしを渡して、議事録を書いてもらいます。'
+          'できあがった要約をコピーして、このアプリに貼り付けて保存します。\n'
+          '向いている場面：自動が混んでいて失敗するとき、使い慣れた AI で書きたいとき。\n'
+          '注意：アプリを行き来する手間があります。',
+      'Hand the transcript to an AI app on your phone (Claude, ChatGPT, Copilot, etc.; free plans are fine) and have it write the minutes. Copy the finished summary and paste it into this app to save it.\nBest for: when automatic summaries fail because the service is busy, or when you prefer an AI you already use.\nNote: you need to switch between apps.',
+    ),
     howTo: [
       Text(
-        '1.「AI アプリに送る」を押す\n'
-        '2. 共有先の一覧から AI アプリを選び、送信する\n'
-        '　※一覧に無いときは「指示と文字起こしをコピー」を押し、AI の入力欄に貼り付けて送信\n'
-        '3. AI が書き終えたら、その文章を長押しして「コピー」\n'
-        '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
+        tr(
+          '1.「AI アプリに送る」を押す\n'
+              '2. 共有先の一覧から AI アプリを選び、送信する\n'
+              '　※一覧に無いときは「指示と文字起こしをコピー」を押し、AI の入力欄に貼り付けて送信\n'
+              '3. AI が書き終えたら、その文章を長押しして「コピー」\n'
+              '4. このアプリに戻り、「コピーした要約を貼り付けて保存」を押す',
+          '1. Press "Send to an AI app"\n2. Choose an AI app from the share list and send\n   * If it is not listed, press "copy the instructions and transcript" and paste into the AI app\n3. When the AI is done, long-press its text and choose Copy\n4. Come back to this app and press "Paste the copied summary and save"',
+        ),
       ),
     ],
     actions: [],
@@ -1162,18 +1324,23 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
 
   Widget get _localHelp => _SummaryMethodCard(
     icon: Icons.phone_android,
-    title: 'スマホの中の AI で要約',
-    description:
-        'インターネットを使わず、スマホの中で AI（Google が無料で公開している小型の AI「Gemma 4」）が議事録を書きます。'
-        'キーも回数の制限もなく、会議の内容がスマホの外に出ません。\n'
-        '向いている場面：社外秘の会議、電波が無い場所。\n'
-        '注意：はじめに1回だけ AI のダウンロードが必要です（Wi-Fi で。標準は約${LocalModel.standard.sizeGb.toStringAsFixed(1)}GB、高精度は約${LocalModel.precise.sizeGb.toStringAsFixed(1)}GB）。'
-        '自動より質は落ち、時間もかかります（1時間の会議で10〜20分ほど）。要約中はこの画面を開いたままにしてください。',
-    howTo: const [
+    title: tr('スマホの中の AI で要約', 'Summarize with on-device AI'),
+    description: tr(
+      'インターネットを使わず、スマホの中で AI（Google が無料で公開している小型の AI「Gemma 4」）が議事録を書きます。'
+          'キーも回数の制限もなく、会議の内容がスマホの外に出ません。\n'
+          '向いている場面：社外秘の会議、電波が無い場所。\n'
+          '注意：はじめに1回だけ AI のダウンロードが必要です（Wi-Fi で。標準は約${LocalModel.standard.sizeGb.toStringAsFixed(1)}GB、高精度は約${LocalModel.precise.sizeGb.toStringAsFixed(1)}GB）。'
+          '自動より質は落ち、時間もかかります（1時間の会議で10〜20分ほど）。要約中はこの画面を開いたままにしてください。',
+      'An AI runs on your phone without the internet (Gemma 4, a small AI published for free by Google) and writes the minutes. No keys or usage limits, and the meeting content never leaves your phone.\nBest for: confidential meetings, places with no signal.\nNote: the AI must be downloaded once first (on Wi-Fi; Standard is about ${LocalModel.standard.sizeGb.toStringAsFixed(1)} GB, High accuracy about ${LocalModel.precise.sizeGb.toStringAsFixed(1)} GB). Quality is lower than Automatic and it takes longer (10 to 20 minutes for a one-hour meeting). Keep this screen open while it summarizes.',
+    ),
+    howTo: [
       Text(
-        '1.「AI をダウンロード」を押す（Wi-Fi で。数分〜数十分）\n'
-        '2. 終わったら「スマホの中で要約する」を押す\n'
-        '3. 書き終わるまで、この画面を開いたままにする',
+        tr(
+          '1.「AI をダウンロード」を押す（Wi-Fi で。数分〜数十分）\n'
+              '2. 終わったら「スマホの中で要約する」を押す\n'
+              '3. 書き終わるまで、この画面を開いたままにする',
+          '1. Press "Download the AI" (on Wi-Fi; a few minutes to tens of minutes)\n2. When it finishes, press "Summarize on device"\n3. Keep this screen open until it is done',
+        ),
       ),
     ],
     actions: const [],
@@ -1209,29 +1376,40 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    text.isEmpty ? '文字起こしはありません。' : '${text.length}文字',
+                    text.isEmpty
+                        ? tr('文字起こしはありません。', 'No transcript.')
+                        : tr('${text.length}文字', '${text.length} characters'),
                     style: TextStyle(color: theme.colorScheme.outline),
                   ),
                 ),
                 if (text.isNotEmpty)
                   TextButton.icon(
                     icon: const Icon(Icons.copy),
-                    label: const Text('全文コピー'),
+                    label: Text(tr('全文コピー', 'Copy all')),
                     onPressed: () => _copy(text),
                   ),
               ],
             ),
             if (_isForeign || translation != null) ...[
               Text(
-                '話した言語：${MeetingLanguage.labelOf(_lec.language)}',
+                tr(
+                  '話した言語：${MeetingLanguage.labelOf(_lec.language)}',
+                  'Spoken language: ${MeetingLanguage.labelOf(_lec.language)}',
+                ),
                 style: TextStyle(color: theme.colorScheme.outline),
               ),
               const SizedBox(height: 8),
               if (translation != null)
                 SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('日本語訳')),
-                    ButtonSegment(value: false, label: Text('原文')),
+                  segments: [
+                    ButtonSegment(
+                      value: true,
+                      label: Text(tr('日本語訳', 'Japanese')),
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      label: Text(tr('原文', 'Original')),
+                    ),
                   ],
                   selected: {_showTranslation},
                   onSelectionChanged: (v) =>
@@ -1257,7 +1435,12 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                   child: TextButton.icon(
                     icon: const Icon(Icons.translate),
                     label: Text(
-                      translation == null ? '日本語に訳す（無料の AI）' : '訳し直す',
+                      translation == null
+                          ? tr(
+                              '日本語に訳す（無料の AI）',
+                              'Translate into Japanese (free AI)',
+                            )
+                          : tr('訳し直す', 'Translate again'),
                     ),
                     onPressed: _translate,
                   ),
@@ -1273,7 +1456,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   icon: const Icon(Icons.badge_outlined),
-                  label: const Text('話者の名前を変える'),
+                  label: Text(tr('話者の名前を変える', 'Rename speakers')),
                   onPressed: _renameSpeakers,
                 ),
               ),
@@ -1283,11 +1466,23 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 child: Text(
                   showJa
                       ? (canJump
-                            ? '文をタップすると、その発言から再生します。文を直すときは「原文」に切り替えてください。'
-                            : '文を直すときは「原文」に切り替えてください。')
+                            ? tr(
+                                '文をタップすると、その発言から再生します。文を直すときは「原文」に切り替えてください。',
+                                'Tap a sentence to play from there. To edit sentences, switch to "Original".',
+                              )
+                            : tr(
+                                '文を直すときは「原文」に切り替えてください。',
+                                'To edit sentences, switch to "Original".',
+                              ))
                       : canJump
-                      ? '文をタップするとその発言から再生、長押しすると文を直せます。'
-                      : '文をタップすると、聞き間違いを直せます。',
+                      ? tr(
+                          '文をタップするとその発言から再生、長押しすると文を直せます。',
+                          'Tap a sentence to play from there; long-press to edit it.',
+                        )
+                      : tr(
+                          '文をタップすると、聞き間違いを直せます。',
+                          'Tap a sentence to fix recognition mistakes.',
+                        ),
                   style: TextStyle(color: theme.colorScheme.outline),
                 ),
               ),
@@ -1396,7 +1591,9 @@ class _PlayerBar extends StatelessWidget {
                       final done =
                           s.data?.processingState == ProcessingState.completed;
                       return IconButton(
-                        tooltip: playing && !done ? '一時停止' : '再生',
+                        tooltip: playing && !done
+                            ? tr('一時停止', 'Pause')
+                            : tr('再生', 'Play'),
                         icon: Icon(
                           playing && !done ? Icons.pause : Icons.play_arrow,
                         ),
@@ -1565,7 +1762,7 @@ class _SummaryMethodCard extends StatelessWidget {
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(bottom: 8),
                 leading: const Icon(Icons.help_outline),
-                title: const Text('使い方'),
+                title: Text(tr('使い方', 'How to use')),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DefaultTextStyle.merge(
@@ -1628,7 +1825,7 @@ class _HelpImage extends StatelessWidget {
               child: Image.asset(asset),
             ),
             Text(
-              'タップすると大きく表示します',
+              tr('タップすると大きく表示します', 'Tap to enlarge'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

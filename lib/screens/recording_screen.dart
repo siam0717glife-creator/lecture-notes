@@ -12,6 +12,7 @@ import '../services/server_client.dart';
 import '../services/settings.dart';
 import '../services/transcript_buffer.dart';
 import '../services/wav_writer.dart';
+import '../services/l10n.dart';
 
 /// 録音しながら、文字起こしをリアルタイムで表示する画面。
 class RecordingScreen extends StatefulWidget {
@@ -78,7 +79,10 @@ class _RecordingScreenState extends State<RecordingScreen>
   Future<void> _start() async {
     try {
       if (!await _recorder.hasPermission()) {
-        throw 'マイクの使用が許可されていません。スマホの設定でこのアプリのマイクを許可してください。';
+        throw tr(
+          'マイクの使用が許可されていません。スマホの設定でこのアプリのマイクを許可してください。',
+          'Microphone access is not allowed. Allow the microphone for this app in your phone settings.',
+        );
       }
       final lecture = await widget.store.create(
         title: widget.title,
@@ -127,7 +131,10 @@ class _RecordingScreenState extends State<RecordingScreen>
         await BackgroundRecording.start(widget.title);
       } catch (_) {
         // 録音自体は続けられるので、注意だけ出す。
-        _backgroundWarning = '画面を消すと録音が止まることがあります。録音中は画面をつけたままにしてください。';
+        _backgroundWarning = tr(
+          '画面を消すと録音が止まることがあります。録音中は画面をつけたままにしてください。',
+          'Recording may stop when the screen is off. Keep the screen on while recording.',
+        );
       }
       _stopwatch.start();
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -240,15 +247,24 @@ class _RecordingScreenState extends State<RecordingScreen>
   static String friendlyError(Object e) {
     final text = e.toString();
     if (text.contains('401') || text.contains('403')) {
-      return '文字起こしの鍵（キー・招待コード）が正しくないようです。設定を確認してください。';
+      return tr(
+        '文字起こしの鍵（キー・招待コード）が正しくないようです。設定を確認してください。',
+        'The transcription key or invite code seems to be wrong. Please check Settings.',
+      );
     }
     if (text.contains('402')) {
-      return '文字起こしサービスの残高が足りないようです。';
+      return tr(
+        '文字起こしサービスの残高が足りないようです。',
+        'The transcription service balance seems to be insufficient.',
+      );
     }
     if (text.contains('WebSocket') ||
         text.contains('SocketException') ||
         text.contains('Connection')) {
-      return '文字起こしのサーバーにつながりませんでした。通信を確認して、もう一度お試しください。';
+      return tr(
+        '文字起こしのサーバーにつながりませんでした。通信を確認して、もう一度お試しください。',
+        'Could not connect to the transcription server. Check your connection and try again.',
+      );
     }
     return text;
   }
@@ -328,22 +344,30 @@ class _RecordingScreenState extends State<RecordingScreen>
               elapsed: _formatElapsed(_stopwatch.elapsed),
             ),
             if (_offline && _error == null)
-              const MaterialBanner(
-                content: Text('通信が切れました。つなぎ直しています…\n録音は続いていて、つながったら続きを文字にします。'),
+              MaterialBanner(
+                content: Text(
+                  tr(
+                    '通信が切れました。つなぎ直しています…\n録音は続いていて、つながったら続きを文字にします。',
+                    'Connection lost. Reconnecting…\nRecording continues and the rest will be transcribed once connected.',
+                  ),
+                ),
                 leading: Icon(Icons.wifi_off),
                 actions: [SizedBox.shrink()],
               ),
             if (_lostSeconds > 0)
               MaterialBanner(
                 content: Text(
-                  '画面を消している間、約$_lostSeconds秒録音が止まっていました。'
-                  'スマホの設定で止まらないようにできます。',
+                  tr(
+                    '画面を消している間、約$_lostSeconds秒録音が止まっていました。'
+                        'スマホの設定で止まらないようにできます。',
+                    'Recording stopped for about $_lostSeconds seconds while the screen was off. You can prevent this in your phone settings.',
+                  ),
                 ),
                 leading: const Icon(Icons.warning_amber),
                 actions: [
                   TextButton(
                     onPressed: () => showBackgroundHelp(context),
-                    child: const Text('設定のしかた'),
+                    child: Text(tr('設定のしかた', 'How to set it up')),
                   ),
                 ],
               ),
@@ -374,7 +398,11 @@ class _RecordingScreenState extends State<RecordingScreen>
                             }
                             if (context.mounted) Navigator.of(context).pop();
                           },
-                    child: Text(_recordingStarted ? '保存して終える' : '戻る'),
+                    child: Text(
+                      _recordingStarted
+                          ? tr('保存して終える', 'Save and finish')
+                          : tr('戻る', 'Back'),
+                    ),
                   ),
                 ],
               ),
@@ -399,7 +427,10 @@ class _RecordingScreenState extends State<RecordingScreen>
                           ),
                         if (_buffer.finals.isEmpty && _buffer.interim.isEmpty)
                           Text(
-                            '話し始めると、ここに文字が出ます。',
+                            tr(
+                              '話し始めると、ここに文字が出ます。',
+                              'Start talking and text will appear here.',
+                            ),
                             style: TextStyle(color: theme.colorScheme.outline),
                           ),
                       ],
@@ -423,7 +454,9 @@ class _RecordingScreenState extends State<RecordingScreen>
                         ? theme.colorScheme.onPrimary
                         : theme.colorScheme.onSecondaryContainer,
                     icon: Icon(_paused ? Icons.mic : Icons.pause),
-                    label: Text(_paused ? '続きを録音' : '一時停止'),
+                    label: Text(
+                      _paused ? tr('続きを録音', 'Resume') : tr('一時停止', 'Pause'),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   FloatingActionButton.extended(
@@ -435,7 +468,11 @@ class _RecordingScreenState extends State<RecordingScreen>
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.stop),
-                    label: Text(_stopping ? '保存中…' : '録音を終える'),
+                    label: Text(
+                      _stopping
+                          ? tr('保存中…', 'Saving…')
+                          : tr('録音を終える', 'Stop recording'),
+                    ),
                   ),
                 ],
               ),
@@ -472,10 +509,10 @@ class _StatusBar extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             active
-                ? '録音・文字起こし中'
+                ? tr('録音・文字起こし中', 'Recording and transcribing')
                 : paused
-                ? '一時停止中（録音していません）'
-                : '停止中',
+                ? tr('一時停止中（録音していません）', 'Paused (not recording)')
+                : tr('停止中', 'Stopped'),
           ),
           const Spacer(),
           Text(

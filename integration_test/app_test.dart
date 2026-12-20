@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:lecture_notes/main.dart';
+import 'package:lecture_notes/services/l10n.dart';
 import 'package:lecture_notes/services/lecture_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 仮想スマホでアプリを起動し、ふだんの操作を一通りしてみる試験。
 /// 録音の中身や AI の要約は、本物のキーが無いので試さない。
 void main() {
+  // 試験は日本語の画面で行う（仮想スマホは英語設定のため）。
+  L10n.override = true;
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   var shotCount = 0;
 
@@ -178,5 +181,55 @@ void main() {
     expect(find.text('録音するだけで、議事録に'), findsOneWidget);
     await tapText(t, 'とばす');
     expect(find.text('ファイルから作る'), findsOneWidget);
+  });
+
+  testWidgets('英語の画面', (t) async {
+    L10n.override = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+
+    await t.pumpWidget(const LectureNotesApp());
+    await wait(t, 3000);
+
+    expect(find.text('Just record, and get minutes'), findsOneWidget);
+    await shot(t, 'en_guide1');
+    await tapText(t, 'Next');
+    await tapText(t, 'Next');
+    await shot(t, 'en_guide3');
+    await tapText(t, 'Get started');
+    await wait(t, 1500);
+    if (find.text('Later').evaluate().isNotEmpty) {
+      await shot(t, 'en_setup');
+      await tapText(t, 'Later');
+    }
+    expect(find.text('Start recording'), findsWidgets);
+    await shot(t, 'en_home');
+
+    await tapText(t, 'Settings');
+    expect(find.text('Connect to the server'), findsOneWidget);
+    await shot(t, 'en_settings');
+    await t.pageBack();
+    await wait(t);
+
+    // 会議を1つ開いて、要約と文字起こしの画面を見る。
+    final store = await LectureStore.open();
+    for (final l in await store.list()) {
+      await store.delete(l);
+    }
+    var l = await store.create(title: 'Weekly sync');
+    l = await store.save(
+      l,
+      transcript: 'Speaker 1: Let us begin.\nSpeaker 2: About the trade show.',
+      duration: const Duration(minutes: 12),
+      lineStarts: [0, 3.5],
+    );
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(const LectureNotesApp());
+    await wait(t, 3000);
+    await tapText(t, 'Weekly sync');
+    await shot(t, 'en_summary_tab');
+    await tapText(t, 'Transcript');
+    await shot(t, 'en_transcript_tab');
+    L10n.override = true;
   });
 }

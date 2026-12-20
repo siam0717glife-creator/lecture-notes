@@ -16,6 +16,7 @@ import 'services/languages.dart';
 import 'services/lecture_store.dart';
 import 'services/server_client.dart';
 import 'services/settings.dart';
+import 'services/l10n.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,11 +36,15 @@ class _AppData {
     const limit = Duration(seconds: 10);
     final settings = await AppSettings.load().timeout(
       limit,
-      onTimeout: () => throw '設定の読み込みが終わりません',
+      onTimeout: () =>
+          throw tr('設定の読み込みが終わりません', 'Settings did not finish loading'),
     );
     final store = await LectureStore.open().timeout(
       limit,
-      onTimeout: () => throw '保存フォルダの準備が終わりません',
+      onTimeout: () => throw tr(
+        '保存フォルダの準備が終わりません',
+        'The storage folder did not finish preparing',
+      ),
     );
     return _AppData(settings, store);
   }
@@ -59,7 +64,7 @@ class _LectureNotesAppState extends State<LectureNotesApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '議事録',
+      title: tr('議事録', 'Minutes'),
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
       darkTheme: ThemeData(
         colorSchemeSeed: Colors.indigo,
@@ -70,7 +75,14 @@ class _LectureNotesAppState extends State<LectureNotesApp> {
         future: _data,
         builder: (context, snap) {
           if (snap.hasError) {
-            return Scaffold(body: _ErrorView('起動できませんでした: ${snap.error}'));
+            return Scaffold(
+              body: _ErrorView(
+                tr(
+                  '起動できませんでした: ${snap.error}',
+                  'Could not start: ${snap.error}',
+                ),
+              ),
+            );
           }
           if (!snap.hasData) {
             return const Scaffold(
@@ -101,7 +113,10 @@ class _ErrorView extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           child: SingleChildScrollView(
             child: Text(
-              'エラーが起きました。この画面のスクリーンショットを送ってください。\n\n$message',
+              tr(
+                'エラーが起きました。この画面のスクリーンショットを送ってください。\n\n$message',
+                'An error occurred. Please send a screenshot of this screen.\n\n$message',
+              ),
               style: const TextStyle(color: Colors.black, fontSize: 14),
               textDirection: TextDirection.ltr,
             ),
@@ -153,16 +168,21 @@ class _HomeScreenState extends State<HomeScreen> {
       final go = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('はじめに設定をしましょう'),
-          content: const Text('文字起こしと要約を使うには、設定で招待コード（または自分のキー）を入れてください。'),
+          title: Text(tr('はじめに設定をしましょう', 'Let us set things up first')),
+          content: Text(
+            tr(
+              '文字起こしと要約を使うには、設定で招待コード（または自分のキー）を入れてください。',
+              'To use transcription and summaries, enter an invite code (or your own keys) in Settings.',
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('あとで'),
+              child: Text(tr('あとで', 'Later')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('設定する'),
+              child: Text(tr('設定する', 'Open Settings')),
             ),
           ],
         ),
@@ -216,9 +236,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final PlatformFile? picked;
     try {
-      picked = await FilePicker.pickFile(dialogTitle: '録音・動画のファイルを選ぶ');
+      picked = await FilePicker.pickFile(
+        dialogTitle: tr('録音・動画のファイルを選ぶ', 'Choose an audio or video file'),
+      );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('ファイルを開けませんでした: $e')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(tr('ファイルを開けませんでした: $e', 'Could not open the file: $e')),
+        ),
+      );
       return;
     }
     final path = picked?.path;
@@ -227,7 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final dot = name.lastIndexOf('.');
     final answer = await _askTitle(
       title: dot > 0 ? name.substring(0, dot) : name,
-      action: '文字起こしする',
+      actionLabel: tr('文字起こしする', 'Transcribe'),
     );
     if (answer == null || !mounted) return;
     final (title, language) = answer;
@@ -235,30 +261,38 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     Lecture? lecture;
     try {
-      final saved = await _withProgress('文字起こししています…\n長いファイルは数分かかります。画面を閉じずにお待ちください。', () async {
-        final file = File(path);
-        final auth = s.useServer
-            ? 'Bearer ${await ServerClient(s.serverUrl, s.inviteCode).deepgramToken()}'
-            : 'Token ${s.deepgramApiKey}';
-        final result = await AudioImport.transcribe(
-          file,
-          auth: auth,
-          model: s.model,
-          language: language,
-          keyterms: s.terms,
-        );
-        if (result.lines.isEmpty) {
-          throw const AudioImportException('話し声が見つかりませんでした。');
-        }
-        lecture = await widget.store.create(title: title, language: language);
-        await file.copy(lecture!.audioFile.path);
-        return widget.store.save(
-          lecture!,
-          transcript: result.text,
-          duration: result.duration,
-          lineStarts: result.starts,
-        );
-      });
+      final saved = await _withProgress(
+        tr(
+          '文字起こししています…\n長いファイルは数分かかります。画面を閉じずにお待ちください。',
+          'Transcribing…\nLong files take a few minutes. Please keep this screen open.',
+        ),
+        () async {
+          final file = File(path);
+          final auth = s.useServer
+              ? 'Bearer ${await ServerClient(s.serverUrl, s.inviteCode).deepgramToken()}'
+              : 'Token ${s.deepgramApiKey}';
+          final result = await AudioImport.transcribe(
+            file,
+            auth: auth,
+            model: s.model,
+            language: language,
+            keyterms: s.terms,
+          );
+          if (result.lines.isEmpty) {
+            throw AudioImportException(
+              tr('話し声が見つかりませんでした。', 'No speech was found.'),
+            );
+          }
+          lecture = await widget.store.create(title: title, language: language);
+          await file.copy(lecture!.audioFile.path);
+          return widget.store.save(
+            lecture!,
+            transcript: result.text,
+            duration: result.duration,
+            lineStarts: result.starts,
+          );
+        },
+      );
       _reload();
       if (mounted) await _openLecture(saved);
     } catch (e) {
@@ -269,7 +303,11 @@ class _HomeScreenState extends State<HomeScreen> {
           await widget.store.delete(half);
         } catch (_) {}
       }
-      messenger.showSnackBar(SnackBar(content: Text('文字起こしできませんでした: $e')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(tr('文字起こしできませんでした: $e', 'Could not transcribe: $e')),
+        ),
+      );
     }
   }
 
@@ -291,18 +329,27 @@ class _HomeScreenState extends State<HomeScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final zip = await _withProgress(
-        'バックアップを作っています…',
+        tr('バックアップを作っています…', 'Creating a backup…'),
         () async => Backup.export(widget.store, await getTemporaryDirectory()),
       );
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(zip.path, mimeType: 'application/zip')],
-          subject: '議事録のバックアップ',
-          text: '議事録のバックアップです。Google ドライブなどに保存してください。',
+          subject: tr('議事録のバックアップ', 'Minutes backup'),
+          text: tr(
+            '議事録のバックアップです。Google ドライブなどに保存してください。',
+            'This is a backup of your minutes. Save it to Google Drive or similar.',
+          ),
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('バックアップできませんでした: $e')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('バックアップできませんでした: $e', 'Could not create a backup: $e'),
+          ),
+        ),
+      );
     }
   }
 
@@ -310,11 +357,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _restoreBackup() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final picked = await FilePicker.pickFile(dialogTitle: 'バックアップのファイルを選ぶ');
+      final picked = await FilePicker.pickFile(
+        dialogTitle: tr('バックアップのファイルを選ぶ', 'Choose a backup file'),
+      );
       final path = picked?.path;
       if (path == null) return;
       final count = await _withProgress(
-        'バックアップから戻しています…',
+        tr('バックアップから戻しています…', 'Restoring from backup…'),
         () async => Backup.restore(
           widget.store,
           File(path),
@@ -325,12 +374,19 @@ class _HomeScreenState extends State<HomeScreen> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            count == 0 ? '新しく戻す会議はありませんでした（すでに全部あります）' : '$count件の会議を戻しました',
+            count == 0
+                ? tr(
+                    '新しく戻す会議はありませんでした（すでに全部あります）',
+                    'No new meetings to restore (you already have them all)',
+                  )
+                : tr('$count件の会議を戻しました', 'Restored $count meetings'),
           ),
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('戻せませんでした: $e')));
+      messenger.showSnackBar(
+        SnackBar(content: Text(tr('戻せませんでした: $e', 'Could not restore: $e'))),
+      );
     }
   }
 
@@ -360,22 +416,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// 会議名と話す言語を聞く。
-  Future<(String, String)?> _askTitle({
-    String? title,
-    String action = '録音を始める',
-  }) {
+  Future<(String, String)?> _askTitle({String? title, String? actionLabel}) {
+    final action = actionLabel ?? tr('録音を始める', 'Start recording');
     final now = DateTime.now();
     final controller = TextEditingController(
       text:
           title ??
-          '${now.month}/${now.day} ${now.hour}:${now.minute.toString().padLeft(2, '0')} の会議',
+          tr(
+            '${now.month}/${now.day} ${now.hour}:${now.minute.toString().padLeft(2, '0')} の会議',
+            'Meeting ${now.month}/${now.day} ${now.hour}:${now.minute.toString().padLeft(2, '0')}',
+          ),
     );
     var language = widget.settings.language;
     return showDialog<(String, String)>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setDialog) => AlertDialog(
-          title: const Text('会議名'),
+          title: Text(tr('会議名', 'Meeting name')),
           scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -385,9 +442,12 @@ class _HomeScreenState extends State<HomeScreen> {
               DropdownButtonFormField<String>(
                 initialValue: language,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: '話す言語',
-                  helperText: '日本語以外でも、要約と翻訳は日本語で作れます',
+                decoration: InputDecoration(
+                  labelText: tr('話す言語', 'Spoken language'),
+                  helperText: tr(
+                    '日本語以外でも、要約と翻訳は日本語で作れます',
+                    'Summaries are written in English, whatever language is spoken',
+                  ),
                   border: OutlineInputBorder(),
                 ),
                 items: [
@@ -401,12 +461,12 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('やめる'),
+              child: Text(tr('やめる', 'Cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, (
                 controller.text.trim().isEmpty
-                    ? '無題の会議'
+                    ? tr('無題の会議', 'Untitled meeting')
                     : controller.text.trim(),
                 language,
               )),
@@ -419,8 +479,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _formatDuration(Duration d) => d.inHours > 0
-      ? '${d.inHours}時間${d.inMinutes % 60}分'
-      : '${d.inMinutes}分${d.inSeconds % 60}秒';
+      ? tr(
+          '${d.inHours}時間${d.inMinutes % 60}分',
+          '${d.inHours} h ${d.inMinutes % 60} min',
+        )
+      : tr(
+          '${d.inMinutes}分${d.inSeconds % 60}秒',
+          '${d.inMinutes} min ${d.inSeconds % 60} s',
+        );
 
   /// よく出る言葉（人名・社名・専門用語）を、その場で登録する。
   Future<void> _editTerms() async {
@@ -428,21 +494,29 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('よく出る言葉'),
+        title: Text(tr('よく出る言葉', 'Common words')),
         scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('人名・社名・専門用語を1行に1つ。聞き取りやすくなり、要約でも正しい書き方に直します。'),
+            Text(
+              tr(
+                '人名・社名・専門用語を1行に1つ。聞き取りやすくなり、要約でも正しい書き方に直します。',
+                'One name, company or technical term per line. They are recognized better and spelled correctly in summaries.',
+              ),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: controller,
               autofocus: true,
               minLines: 4,
               maxLines: 8,
-              decoration: const InputDecoration(
-                hintText: '例:\n山田太郎\n株式会社サンプル\n見積書',
+              decoration: InputDecoration(
+                hintText: tr(
+                  '例:\n山田太郎\n株式会社サンプル\n見積書',
+                  'Example:\nJohn Smith\nSample Inc.\nQuotation',
+                ),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -451,11 +525,11 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('やめる'),
+            child: Text(tr('やめる', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('保存'),
+            child: Text(tr('保存', 'Save')),
           ),
         ],
       ),
@@ -465,7 +539,14 @@ class _HomeScreenState extends State<HomeScreen> {
     Future.delayed(const Duration(seconds: 1), controller.dispose);
     if (ok == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${widget.settings.terms.length}個の言葉を登録しました')),
+        SnackBar(
+          content: Text(
+            tr(
+              '${widget.settings.terms.length}個の言葉を登録しました',
+              'Saved ${widget.settings.terms.length} words',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -481,8 +562,13 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.cloud_upload_outlined),
-              title: const Text('バックアップを作る'),
-              subtitle: const Text('全部の会議をまとめて、Google ドライブなどに保存'),
+              title: Text(tr('バックアップを作る', 'Create a backup')),
+              subtitle: Text(
+                tr(
+                  '全部の会議をまとめて、Google ドライブなどに保存',
+                  'Bundle all meetings and save to Google Drive or similar',
+                ),
+              ),
               onTap: () {
                 Navigator.pop(c);
                 _exportBackup();
@@ -490,8 +576,13 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.cloud_download_outlined),
-              title: const Text('バックアップから戻す'),
-              subtitle: const Text('保存しておいたファイルから会議を戻す'),
+              title: Text(tr('バックアップから戻す', 'Restore from backup')),
+              subtitle: Text(
+                tr(
+                  '保存しておいたファイルから会議を戻す',
+                  'Bring meetings back from a saved file',
+                ),
+              ),
               onTap: () {
                 Navigator.pop(c);
                 _restoreBackup();
@@ -540,10 +631,10 @@ class _HomeScreenState extends State<HomeScreen> {
     const gap = SizedBox(width: 12, height: 12);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('議事録'),
+        title: Text(tr('議事録', 'Minutes')),
         actions: [
           IconButton(
-            tooltip: '使い方',
+            tooltip: tr('使い方', 'How to use'),
             icon: const Icon(Icons.help_outline),
             onPressed: _showGuide,
           ),
@@ -582,14 +673,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '録音を始める',
+                                tr('録音を始める', 'Start recording'),
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   color: scheme.onPrimary,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '話した内容がその場で文字になり、終わると要約します',
+                                tr(
+                                  '話した内容がその場で文字になり、終わると要約します',
+                                  'Speech turns into text as you talk, then gets summarized',
+                                ),
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: scheme.onPrimary,
                                 ),
@@ -609,15 +703,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     tile(
                       Icons.upload_file,
-                      'ファイルから作る',
-                      '録音や動画から文字起こし',
+                      tr('ファイルから作る', 'From a file'),
+                      tr('録音や動画から文字起こし', 'Transcribe a recording or video'),
                       _importFile,
                     ),
                     gap,
                     tile(
                       Icons.menu_book_outlined,
-                      'よく出る言葉',
-                      '人名・社名・専門用語を登録',
+                      tr('よく出る言葉', 'Common words'),
+                      tr('人名・社名・専門用語を登録', 'Register names and terms'),
                       _editTerms,
                     ),
                   ],
@@ -630,15 +724,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     tile(
                       Icons.cloud_outlined,
-                      'バックアップ',
-                      '会議をまとめて保存・戻す',
+                      tr('バックアップ', 'Backup'),
+                      tr('会議をまとめて保存・戻す', 'Save or restore all meetings'),
                       _openBackup,
                     ),
                     gap,
                     tile(
                       Icons.settings_outlined,
-                      '設定',
-                      'サーバー・キー・録音のこつ',
+                      tr('設定', 'Settings'),
+                      tr('サーバー・キー・録音のこつ', 'Server, keys, recording tips'),
                       _openSettings,
                     ),
                   ],
@@ -647,8 +741,11 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 24),
               Text(
                 lectures == null || lectures.isEmpty
-                    ? '会議の一覧'
-                    : '会議の一覧（${lectures.length}件）',
+                    ? tr('会議の一覧', 'Meetings')
+                    : tr(
+                        '会議の一覧（${lectures.length}件）',
+                        'Meetings (${lectures.length})',
+                      ),
                 style: theme.textTheme.titleMedium,
               ),
               const SizedBox(height: 4),
@@ -661,7 +758,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    'まだ会議がありません。上の「録音を始める」か「ファイルから作る」で作れます。',
+                    tr(
+                      'まだ会議がありません。上の「録音を始める」か「ファイルから作る」で作れます。',
+                      'No meetings yet. Use "Start recording" or "From a file" above.',
+                    ),
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                 )
@@ -694,7 +794,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       title: Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}・${_formatDuration(l.duration)}・${summarized ? '要約あり' : '要約まだ'}',
+        '${l.createdAt.year}/${l.createdAt.month}/${l.createdAt.day}・${_formatDuration(l.duration)}・${summarized ? tr('要約あり', 'Summarized') : tr('要約まだ', 'Not summarized')}',
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _openLecture(l),

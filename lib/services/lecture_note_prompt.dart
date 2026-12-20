@@ -1,4 +1,5 @@
 import 'summary_styles.dart';
+import 'l10n.dart';
 
 /// Claude アプリ（無料プラン）に渡して、議事録の形の要約を作ってもらうための文章。
 ///
@@ -52,8 +53,13 @@ class LectureNotePrompt {
               '「話者1：」「田中：」のように行の頭にある名前は、その発言をした人です。名前が無い行は、直前と同じ人の発言です。\n'
               'あとで読み返したり、ほかの人に共有したりすることを想定し、日本語で次の形式の${style.output}を書いてください。\n\n'
               '${style.format.trim()}\n\n$rules';
-    return base + termsRule(terms);
+    return base + termsRule(terms) + englishRule;
   }
+
+  /// スマホが日本語以外のときは、議事録を英語で書かせる。
+  static String get englishRule => L10n.isJa
+      ? ''
+      : '・最後に大事な決まり：議事録はすべて英語で書く。見出しも英語に訳し、【Overview】のように【】で囲んだまま書く。行末の [12:34] のような時刻はそのまま残す。\n';
 
   /// 登録した言葉（人名・社名・専門用語）を正しく書かせる決まり。
   static String termsRule(List<String> terms) => terms.isEmpty

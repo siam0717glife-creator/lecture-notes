@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'l10n.dart';
+
 /// 要約を、議事録の形の Word ファイル（.docx）にする。
 ///
 /// 上に会議名・日時・長さ・参加者の表、その下に要約の見出し（【】）と箇条書きを並べる。
@@ -16,13 +18,24 @@ class DocxExport {
   }) {
     final body = StringBuffer()
       ..write(_para(title, size: 32, bold: true, center: true))
-      ..write(_para('議事録', size: 24, center: true, color: '666666'))
+      ..write(
+        _para(tr('議事録', 'Minutes'), size: 24, center: true, color: '666666'),
+      )
       ..write(_para(''))
       ..write(
         _table([
-          ('日時', _dateText(date)),
-          ('時間', '約${(duration.inSeconds / 60).ceil()}分'),
-          ('参加者', attendees.isEmpty ? '' : attendees.join('、')),
+          (tr('日時', 'Date'), _dateText(date)),
+          (
+            tr('時間', 'Duration'),
+            tr(
+              '約${(duration.inSeconds / 60).ceil()}分',
+              'About ${(duration.inSeconds / 60).ceil()} min',
+            ),
+          ),
+          (
+            tr('参加者', 'Participants'),
+            attendees.isEmpty ? '' : attendees.join('、'),
+          ),
         ]),
       )
       ..write(_para(''));

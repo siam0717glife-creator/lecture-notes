@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'transcript_buffer.dart';
+import 'l10n.dart';
 
 /// 録音・動画ファイルを文字起こしした結果。
 class ImportedTranscript {
@@ -102,15 +103,21 @@ class AudioImport {
     } on _BadRequest {
       // 言葉の登録に対応していない言語などでは断られるので、登録なしでもう一度。
       if (keyterms.isEmpty) {
-        throw const AudioImportException(
-          'このファイルは文字起こしできませんでした。音声か動画のファイルか確認してください。',
+        throw AudioImportException(
+          tr(
+            'このファイルは文字起こしできませんでした。音声か動画のファイルか確認してください。',
+            'This file could not be transcribed. Make sure it is an audio or video file.',
+          ),
         );
       }
       try {
         return await _send(file, auth, model, language, const []);
       } on _BadRequest {
-        throw const AudioImportException(
-          'このファイルは文字起こしできませんでした。音声か動画のファイルか確認してください。',
+        throw AudioImportException(
+          tr(
+            'このファイルは文字起こしできませんでした。音声か動画のファイルか確認してください。',
+            'This file could not be transcribed. Make sure it is an audio or video file.',
+          ),
         );
       }
     }
@@ -142,16 +149,35 @@ class AudioImport {
           throw _BadRequest();
         case 401:
         case 403:
-          throw const AudioImportException('文字起こしの鍵が正しくないようです。設定を確認してください。');
+          throw AudioImportException(
+            tr(
+              '文字起こしの鍵が正しくないようです。設定を確認してください。',
+              'The transcription key seems to be wrong. Please check Settings.',
+            ),
+          );
         case 402:
-          throw const AudioImportException('Deepgram の残高が足りません。');
+          throw AudioImportException(
+            tr('Deepgram の残高が足りません。', 'Your Deepgram balance is insufficient.'),
+          );
         case 413:
-          throw const AudioImportException('ファイルが大きすぎます（2GB まで）。');
+          throw AudioImportException(
+            tr('ファイルが大きすぎます（2GB まで）。', 'The file is too large (2 GB max).'),
+          );
         default:
-          throw AudioImportException('文字起こしに失敗しました（${res.statusCode}）。');
+          throw AudioImportException(
+            tr(
+              '文字起こしに失敗しました（${res.statusCode}）。',
+              'Transcription failed (${res.statusCode}).',
+            ),
+          );
       }
     } on SocketException {
-      throw const AudioImportException('つながりません。通信を確認してください。');
+      throw AudioImportException(
+        tr(
+          'つながりません。通信を確認してください。',
+          'Cannot connect. Please check your connection.',
+        ),
+      );
     } finally {
       client.close();
     }

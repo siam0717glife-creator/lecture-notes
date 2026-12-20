@@ -1,4 +1,5 @@
 import 'free_summarizer.dart';
+import 'l10n.dart';
 
 /// 英語や中国語の文字起こしを、無料の AI で日本語に訳す。
 ///
@@ -49,7 +50,12 @@ class TranscriptTranslator {
     final all = await _ai.listModels();
     final models = FreeSummarizer.rankModels(all, chunkChars * 3 + 4000);
     if (models.isEmpty) {
-      throw const SummarizeException('今使える無料の AI が見つかりませんでした。時間をおいて試してください。');
+      throw SummarizeException(
+        tr(
+          '今使える無料の AI が見つかりませんでした。時間をおいて試してください。',
+          'No free AI is available right now. Please try again later.',
+        ),
+      );
     }
     final out = [...bodies];
     for (var c = 0; c < chunks.length; c++) {

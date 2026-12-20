@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'lecture_note_prompt.dart';
 import 'settings.dart';
+import 'l10n.dart';
 
 /// 要約の途中経過。画面に出す。
 sealed class SummaryEvent {
@@ -145,15 +146,22 @@ class FreeSummarizer {
     String system = LectureNotePrompt.instructions,
     String extraRules = '',
   }) async* {
-    yield const SummaryProgress('使える無料の AI を探しています…');
+    yield SummaryProgress(
+      tr('使える無料の AI を探しています…', 'Looking for an available free AI…'),
+    );
     final all = await listModels();
 
     if (transcript.length <= singlePassChars) {
       final models = rankModels(all, estimateTokens(transcript));
       if (models.isEmpty) {
-        throw const SummarizeException('今使える無料の AI が見つかりませんでした。時間をおいて試してください。');
+        throw SummarizeException(
+          tr(
+            '今使える無料の AI が見つかりませんでした。時間をおいて試してください。',
+            'No free AI is available right now. Please try again later.',
+          ),
+        );
       }
-      yield const SummaryProgress('要約を書いています…');
+      yield SummaryProgress(tr('要約を書いています…', 'Writing the summary…'));
       yield* _ask(
         models,
         system,
@@ -172,11 +180,21 @@ class FreeSummarizer {
     final parts = split(transcript, partChars);
     final partModels = rankModels(all, estimateTokens(parts.first) + 4000);
     if (partModels.isEmpty) {
-      throw const SummarizeException('今使える無料の AI が見つかりませんでした。時間をおいて試してください。');
+      throw SummarizeException(
+        tr(
+          '今使える無料の AI が見つかりませんでした。時間をおいて試してください。',
+          'No free AI is available right now. Please try again later.',
+        ),
+      );
     }
     final notes = <String>[];
     for (var i = 0; i < parts.length; i++) {
-      yield SummaryProgress('長い会議なので${parts.length}つに分けて読んでいます（${i + 1}つ目）…');
+      yield SummaryProgress(
+        tr(
+          '長い会議なので${parts.length}つに分けて読んでいます（${i + 1}つ目）…',
+          'Long meeting, reading it in ${parts.length} parts (part ${i + 1})…',
+        ),
+      );
       final buf = StringBuffer();
       await for (final e in _ask(
         partModels,
@@ -191,9 +209,16 @@ class FreeSummarizer {
     final joined = notes.join('\n\n');
     final finalModels = rankModels(all, estimateTokens(joined));
     if (finalModels.isEmpty) {
-      throw const SummarizeException('今使える無料の AI が見つかりませんでした。時間をおいて試してください。');
+      throw SummarizeException(
+        tr(
+          '今使える無料の AI が見つかりませんでした。時間をおいて試してください。',
+          'No free AI is available right now. Please try again later.',
+        ),
+      );
     }
-    yield const SummaryProgress('全体の議事録にまとめています…');
+    yield SummaryProgress(
+      tr('全体の議事録にまとめています…', 'Combining into the full minutes…'),
+    );
     yield* _ask(
       finalModels,
       '$system\n下にあるのは、文字起こしそのものではなく、長い会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。',
@@ -219,12 +244,20 @@ class FreeSummarizer {
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) {
         throw SummarizeException(
-          'AI の一覧を取れませんでした（${describeHttpError(res.statusCode, body)}）。',
+          tr(
+            'AI の一覧を取れませんでした（${describeHttpError(res.statusCode, body)}）。',
+            'Could not get the AI list (${describeHttpError(res.statusCode, body)}).',
+          ),
         );
       }
       return (jsonDecode(body) as Map)['data'] as List? ?? const [];
     } on SocketException {
-      throw const SummarizeException('インターネットにつながっていないようです。通信を確認してください。');
+      throw SummarizeException(
+        tr(
+          'インターネットにつながっていないようです。通信を確認してください。',
+          'You seem to be offline. Please check your connection.',
+        ),
+      );
     } finally {
       client.close();
     }
@@ -261,17 +294,26 @@ class FreeSummarizer {
           }
           yield e;
         }
-        if (!sent) throw _Retry('$model からの答えが空でした。');
+        if (!sent) {
+          throw _Retry(
+            tr('$model からの答えが空でした。', 'The answer from $model was empty.'),
+          );
+        }
         return;
       } on _Retry catch (e) {
         // 書き始めてから止まったものは、やり直すと文章が二重になるのでそこで終える。
         if (sent) {
-          throw SummarizeException('要約の途中で止まりました。もう一度試してください。（${e.message}）');
+          throw SummarizeException(
+            tr(
+              '要約の途中で止まりました。もう一度試してください。（${e.message}）',
+              'The summary stopped partway. Please try again. (${e.message})',
+            ),
+          );
         }
         last = SummarizeException(e.message);
       }
     }
-    throw last ?? const SummarizeException('要約できませんでした。');
+    throw last ?? SummarizeException(tr('要約できませんでした。', 'Could not summarize.'));
   }
 
   Stream<SummaryEvent> _askOne(
@@ -335,11 +377,11 @@ class FreeSummarizer {
         if (text != null && text.isNotEmpty) yield SummaryText(text);
       }
     } on SocketException {
-      throw _Retry('通信が切れました。');
+      throw _Retry(tr('通信が切れました。', 'Connection lost.'));
     } on HttpException {
-      throw _Retry('通信が切れました。');
+      throw _Retry(tr('通信が切れました。', 'Connection lost.'));
     } on TimeoutException {
-      throw _Retry('AI から返事が来なくなりました。');
+      throw _Retry(tr('AI から返事が来なくなりました。', 'The AI stopped responding.'));
     } finally {
       client.close(force: true);
     }
@@ -353,7 +395,7 @@ class FreeSummarizer {
     if (choices == null || choices.isEmpty) return null;
     final choice = choices.first as Map;
     if (choice['finish_reason'] == 'error') {
-      throw const _Retry('AI 側でエラーが起きました。');
+      throw _Retry(tr('AI 側でエラーが起きました。', 'An error occurred on the AI side.'));
     }
     return (choice['delta'] as Map?)?['content'] as String? ??
         (choice['message'] as Map?)?['content'] as String?;
@@ -381,10 +423,22 @@ class FreeSummarizer {
       detail = null;
     }
     final hint = switch (status) {
-      401 || 403 => 'OpenRouter の API キーが正しくないようです。設定を確認してください。',
-      402 => 'OpenRouter のアカウントで、この AI が使えない状態です。',
-      429 => '無料で使える回数を使い切ったか、混み合っています。時間をおいて試してください。',
-      _ => 'AI が混み合っているか、使えない状態です（エラー $status）。',
+      401 || 403 => tr(
+        'OpenRouter の API キーが正しくないようです。設定を確認してください。',
+        'The OpenRouter API key seems to be wrong. Please check Settings.',
+      ),
+      402 => tr(
+        'OpenRouter のアカウントで、この AI が使えない状態です。',
+        'This AI cannot be used with your OpenRouter account.',
+      ),
+      429 => tr(
+        '無料で使える回数を使い切ったか、混み合っています。時間をおいて試してください。',
+        'The free usage is used up or the service is busy. Please try again later.',
+      ),
+      _ => tr(
+        'AI が混み合っているか、使えない状態です（エラー $status）。',
+        'The AI is busy or unavailable (error $status).',
+      ),
     };
     return detail == null ? hint : '$hint（$detail）';
   }

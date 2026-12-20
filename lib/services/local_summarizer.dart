@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'free_summarizer.dart';
 import 'lecture_note_prompt.dart';
+import 'l10n.dart';
 
 /// AI に1回お願いする。[onToken] には書いた分から少しずつ届く。
 typedef LocalGenerate = Future<String> Function(
@@ -62,7 +63,10 @@ class LocalSummarizer {
           for (var i = 0; i < parts.length; i++) {
             out.add(
               SummaryProgress(
-                'スマホの中の AI が読んでいます（${parts.length}つに分けた${i + 1}つ目）…',
+                tr(
+                  'スマホの中の AI が読んでいます（${parts.length}つに分けた${i + 1}つ目）…',
+                  'On-device AI is reading (part ${i + 1} of ${parts.length})…',
+                ),
               ),
             );
             final note = await generate(
@@ -84,7 +88,12 @@ class LocalSummarizer {
             final shorter = <String>[];
             for (var i = 0; i < groups.length; i++) {
               out.add(
-                SummaryProgress('メモを短くまとめています（${groups.length}つ中${i + 1}つ目）…'),
+                SummaryProgress(
+                  tr(
+                    'メモを短くまとめています（${groups.length}つ中${i + 1}つ目）…',
+                    'Condensing notes (${i + 1} of ${groups.length})…',
+                  ),
+                ),
               );
               shorter.add(
                 (await generate(
@@ -97,7 +106,7 @@ class LocalSummarizer {
             material = shorter.join('\n');
           }
         }
-        out.add(const SummaryProgress('議事録を書いています…'));
+        out.add(SummaryProgress(tr('議事録を書いています…', 'Writing the minutes…')));
         await generate(
           isNotes
               ? '$system$_kanjiRule\n下にあるのは、文字起こしそのものではなく、会議を部分ごとに書き出したメモです。これをもとに会議全体の議事録を書いてください。'

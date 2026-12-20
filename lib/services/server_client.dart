@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'l10n.dart';
+
 /// 中継サーバー（持ち主が用意したサーバー）とのやりとり。
 class ServerClient {
   final String baseUrl;
@@ -12,7 +14,12 @@ class ServerClient {
     final json = await _post('/deepgram/token');
     final token = json['access_token'];
     if (token is! String || token.isEmpty) {
-      throw const ServerException('サーバーから文字起こしの鍵をもらえませんでした。');
+      throw ServerException(
+        tr(
+          'サーバーから文字起こしの鍵をもらえませんでした。',
+          'Could not get a transcription key from the server.',
+        ),
+      );
     }
     return token;
   }
@@ -30,7 +37,12 @@ class ServerClient {
         throw ServerException(_message(res.statusCode, body));
       }
     } on SocketException {
-      throw const ServerException('サーバーにつながりません。アドレスと通信を確認してください。');
+      throw ServerException(
+        tr(
+          'サーバーにつながりません。アドレスと通信を確認してください。',
+          'Cannot connect to the server. Check the address and your connection.',
+        ),
+      );
     } finally {
       client.close();
     }
@@ -53,9 +65,19 @@ class ServerClient {
       }
       return jsonDecode(body) as Map<String, dynamic>;
     } on SocketException {
-      throw const ServerException('サーバーにつながりません。通信を確認してください。');
+      throw ServerException(
+        tr(
+          'サーバーにつながりません。通信を確認してください。',
+          'Cannot connect to the server. Please check your connection.',
+        ),
+      );
     } on FormatException {
-      throw const ServerException('サーバーの答えが読めませんでした。アドレスを確認してください。');
+      throw ServerException(
+        tr(
+          'サーバーの答えが読めませんでした。アドレスを確認してください。',
+          'Could not read the server response. Please check the address.',
+        ),
+      );
     } finally {
       client.close();
     }
@@ -66,7 +88,7 @@ class ServerClient {
       final m = ((jsonDecode(body) as Map)['error'] as Map?)?['message'];
       if (m is String) return m;
     } catch (_) {}
-    return 'サーバーでエラーが起きました（$status）。';
+    return tr('サーバーでエラーが起きました（$status）。', 'A server error occurred ($status).');
   }
 }
 

@@ -1,7 +1,15 @@
+import 'l10n.dart';
+
 /// 要約の種類。目的に合わせて、要約の見出しと書き方を変える。
 class SummaryStyle {
   final String id;
-  final String label;
+  final String _labelJa;
+
+  /// 英語表示のときの名前。
+  final String labelEn;
+
+  /// 画面に出す名前（スマホの言語に合わせる）。
+  String get label => tr(_labelJa, labelEn);
 
   /// 何の文字起こしか（例: 会議、商談）。
   final String what;
@@ -12,7 +20,14 @@ class SummaryStyle {
   /// 書く見出しと、それぞれに何を書くか。最初の見出しは概要（時刻を付けない）。
   final String format;
 
-  const SummaryStyle(this.id, this.label, this.what, this.output, this.format);
+  const SummaryStyle(
+    this.id,
+    this._labelJa,
+    this.what,
+    this.output,
+    this.format, {
+    this.labelEn = '',
+  });
 
   /// 最初の見出し（【会議の概要】など）。
   String get firstHeading => format.trim().split('\n').first.trim();
@@ -32,7 +47,7 @@ class SummaryStyle {
 
 【次回までの課題・保留事項】
 ・結論が出なかったことや、次回に持ち越したこと。無ければ「なし」と書く。
-''');
+''', labelEn: 'Meeting');
 
   static const sales = SummaryStyle('sales', '商談', '商談・打ち合わせ', '商談メモ', '''
 【商談の概要】
@@ -52,7 +67,7 @@ class SummaryStyle {
 
 【懸念点・確認事項】
 ・相手の不安や、持ち帰って確認すること。無ければ「なし」と書く。
-''');
+''', labelEn: 'Sales / client meeting');
 
   static const lecture = SummaryStyle('lecture', '講義・研修', '講義・研修', '講義ノート', '''
 【講義の概要】
@@ -72,7 +87,7 @@ class SummaryStyle {
 
 【復習のポイント】
 ・あとで見直すとよい点を短く。
-''');
+''', labelEn: 'Lecture / training');
 
   static const interview = SummaryStyle(
     'interview',
@@ -95,6 +110,7 @@ class SummaryStyle {
 【次回までにやること】
 ・内容（担当：名前、期限：日付）の形で書く。担当や期限が話されていなければ「未定」と書く。
 ''',
+    labelEn: 'Interview / 1-on-1',
   );
 
   static const site = SummaryStyle(
@@ -121,6 +137,7 @@ class SummaryStyle {
 【確認事項・保留】
 ・持ち帰って確認すること、結論が出なかったこと。無ければ「なし」と書く。
 ''',
+    labelEn: 'Site meeting',
   );
 
   static const all = [meeting, sales, lecture, interview, site];

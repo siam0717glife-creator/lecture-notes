@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/server_client.dart';
 import '../services/settings.dart';
 import 'background_help.dart';
+import '../services/l10n.dart';
 
 /// 音声認識のAPIキーを入力する画面。
 class SettingsScreen extends StatefulWidget {
@@ -64,7 +65,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         widget.settings.serverUrl,
         widget.settings.inviteCode,
       ).check();
-      result = 'つながりました。キーなしで文字起こしと要約が使えます。';
+      result = tr(
+        'つながりました。キーなしで文字起こしと要約が使えます。',
+        'Connected. You can use transcription and summaries without keys.',
+      );
     } catch (e) {
       result = '$e';
     }
@@ -107,20 +111,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         widget.settings.deepgramApiKey.isNotEmpty ||
         widget.settings.openRouterKey.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('設定')),
+      appBar: AppBar(title: Text(tr('設定', 'Settings'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           section(
             Icons.cloud_outlined,
-            'サーバーにつなぐ',
-            '招待コードを入れると、文字起こしと要約が使えます。アドレスは最初から入っているので、そのままで大丈夫です。',
+            tr('サーバーにつなぐ', 'Connect to the server'),
+            tr(
+              '招待コードを入れると、文字起こしと要約が使えます。アドレスは最初から入っているので、そのままで大丈夫です。',
+              'Enter an invite code to use transcription and summaries. The address is already filled in, so you can leave it as is.',
+            ),
           ),
           TextField(
             controller: _server,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'サーバーのアドレス',
+            decoration: InputDecoration(
+              labelText: tr('サーバーのアドレス', 'Server address'),
               hintText: 'https://gijiroku-server.○○.workers.dev',
               border: OutlineInputBorder(),
             ),
@@ -128,8 +135,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: _invite,
-            decoration: const InputDecoration(
-              labelText: '招待コード',
+            decoration: InputDecoration(
+              labelText: tr('招待コード', 'Invite code'),
               border: OutlineInputBorder(),
             ),
           ),
@@ -138,7 +145,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               OutlinedButton(
                 onPressed: _checking ? null : _check,
-                child: Text(_checking ? '確かめています…' : 'つながるか確かめる'),
+                child: Text(
+                  _checking
+                      ? tr('確かめています…', 'Checking…')
+                      : tr('つながるか確かめる', 'Test the connection'),
+                ),
               ),
               const SizedBox(width: 12),
               if (_checkResult != null) Expanded(child: Text(_checkResult!)),
@@ -147,15 +158,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 40),
           section(
             Icons.menu_book_outlined,
-            'よく出る言葉',
-            '人名・社名・専門用語を1行に1つ。聞き取りやすくなり、要約でも正しい書き方に直します。',
+            tr('よく出る言葉', 'Common words'),
+            tr(
+              '人名・社名・専門用語を1行に1つ。聞き取りやすくなり、要約でも正しい書き方に直します。',
+              'One name, company or technical term per line. They are recognized better and spelled correctly in summaries.',
+            ),
           ),
           TextField(
             controller: _terms,
             minLines: 3,
             maxLines: 8,
-            decoration: const InputDecoration(
-              hintText: '例:\n山田太郎\n株式会社サンプル\n見積書',
+            decoration: InputDecoration(
+              hintText: tr(
+                '例:\n山田太郎\n株式会社サンプル\n見積書',
+                'Example:\nJohn Smith\nSample Inc.\nQuotation',
+              ),
               border: OutlineInputBorder(),
             ),
           ),
@@ -167,7 +184,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Icons.screen_lock_portrait_outlined,
                 color: theme.colorScheme.primary,
               ),
-              title: const Text('画面を消すと録音が止まるとき'),
+              title: Text(
+                tr(
+                  '画面を消すと録音が止まるとき',
+                  'If recording stops when the screen is off',
+                ),
+              ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showBackgroundHelp(context),
             ),
@@ -180,21 +202,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Icons.key_outlined,
                 color: theme.colorScheme.primary,
               ),
-              title: const Text('詳しい設定'),
-              subtitle: const Text('サーバーを使わず、自分のキーで使う人向け'),
+              title: Text(tr('詳しい設定', 'Advanced settings')),
+              subtitle: Text(
+                tr(
+                  'サーバーを使わず、自分のキーで使う人向け',
+                  'For using your own keys instead of the server',
+                ),
+              ),
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  '文字起こしは Deepgram（deepgram.com）、要約は OpenRouter（openrouter.ai）の無料の AI を使います。'
-                  'それぞれ無料登録して作ったキーを貼り付けてください。'
-                  '無料の AI は、送った内容がサービス改善に使われることがあります。',
+                Text(
+                  tr(
+                    '文字起こしは Deepgram（deepgram.com）、要約は OpenRouter（openrouter.ai）の無料の AI を使います。'
+                        'それぞれ無料登録して作ったキーを貼り付けてください。'
+                        '無料の AI は、送った内容がサービス改善に使われることがあります。',
+                    'Transcription uses Deepgram (deepgram.com) and summaries use free AI on OpenRouter (openrouter.ai). Sign up for free on each and paste the keys you create. Free AI may use what you send to improve its service.',
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _key,
                   obscureText: _hidden,
                   decoration: InputDecoration(
-                    labelText: 'Deepgram API キー（文字起こし用）',
+                    labelText: tr(
+                      'Deepgram API キー（文字起こし用）',
+                      'Deepgram API key (transcription)',
+                    ),
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -209,7 +242,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   controller: _orKey,
                   obscureText: _orHidden,
                   decoration: InputDecoration(
-                    labelText: 'OpenRouter API キー（要約用）',
+                    labelText: tr(
+                      'OpenRouter API キー（要約用）',
+                      'OpenRouter API key (summaries)',
+                    ),
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -222,9 +258,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _model,
-                  decoration: const InputDecoration(
-                    labelText: '認識モデル（通常は変更不要）',
-                    helperText: '日本語がうまく認識されないときは nova-2 を試してください',
+                  decoration: InputDecoration(
+                    labelText: tr(
+                      '認識モデル（通常は変更不要）',
+                      'Recognition model (usually no need to change)',
+                    ),
+                    helperText: tr(
+                      '日本語がうまく認識されないときは nova-2 を試してください',
+                      'If Japanese is not recognized well, try nova-2',
+                    ),
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -242,7 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               minimumSize: const Size.fromHeight(48),
             ),
             onPressed: _save,
-            child: const Text('保存'),
+            child: Text(tr('保存', 'Save')),
           ),
         ),
       ),

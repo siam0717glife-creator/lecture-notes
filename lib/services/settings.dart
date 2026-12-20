@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n.dart';
 
 /// アプリの設定（音声認識のAPIキーなど）を端末に保存する。
 ///
@@ -43,7 +44,8 @@ class AppSettings {
       _prefs.setString(_keyOpenRouterKey, value.trim());
 
   /// 最後に選んだ会議の言語。次の録音でも最初からこれを選んでおく。
-  String get language => _prefs.getString(_keyLanguage) ?? 'ja';
+  String get language =>
+      _prefs.getString(_keyLanguage) ?? (L10n.isJa ? 'ja' : 'en');
   Future<void> setLanguage(String value) =>
       _prefs.setString(_keyLanguage, value);
 
@@ -71,6 +73,7 @@ class AppSettings {
     final v = _prefs.getString(_keyServerUrl) ?? '';
     return v.isEmpty ? defaultServerUrl : v;
   }
+
   Future<void> setServerUrl(String value) {
     var v = value.trim();
     while (v.endsWith('/')) {

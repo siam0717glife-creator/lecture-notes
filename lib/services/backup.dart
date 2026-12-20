@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:archive/archive_io.dart';
 
 import 'lecture_store.dart';
+import 'l10n.dart';
 
 /// すべての会議（文字起こし・要約・録音など）を1つの zip ファイルにまとめたり、
 /// その zip から会議を戻したりする。
@@ -18,7 +19,9 @@ class Backup {
   }) async {
     final lectures = await store.list();
     if (lectures.isEmpty) {
-      throw const BackupException('バックアップする会議がありません。');
+      throw BackupException(
+        tr('バックアップする会議がありません。', 'There are no meetings to back up.'),
+      );
     }
     final at = now ?? DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
@@ -49,7 +52,12 @@ class Backup {
         final archive = ZipDecoder().decodeStream(input);
         await extractArchiveToDisk(archive, work.path);
       } catch (_) {
-        throw const BackupException('バックアップのファイルとして読み込めませんでした。');
+        throw BackupException(
+          tr(
+            'バックアップのファイルとして読み込めませんでした。',
+            'Could not read this as a backup file.',
+          ),
+        );
       } finally {
         await input.close();
       }
@@ -66,7 +74,9 @@ class Backup {
         restored++;
       }
       if (found == 0) {
-        throw const BackupException('このファイルには会議が入っていませんでした。');
+        throw BackupException(
+          tr('このファイルには会議が入っていませんでした。', 'This file contains no meetings.'),
+        );
       }
       return restored;
     } finally {

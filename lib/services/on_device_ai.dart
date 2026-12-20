@@ -4,20 +4,31 @@ import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
 
 import 'kanji_fix.dart';
+import 'l10n.dart';
 
 /// スマホの中で使える AI の種類。
 enum LocalModel {
   /// Gemma 4 E2B。小さく速い。
-  standard('standard', '標準', 'Gemma 4 E2B', 'gemma-4-E2B-it'),
+  standard('standard', '標準', 'Standard', 'Gemma 4 E2B', 'gemma-4-E2B-it'),
 
   /// Gemma 4 E4B。大きく遅いが、日本語や漢字が少し正確。
-  precise('precise', '高精度', 'Gemma 4 E4B', 'gemma-4-E4B-it');
+  precise('precise', '高精度', 'High accuracy', 'Gemma 4 E4B', 'gemma-4-E4B-it');
 
   final String id;
-  final String label;
+  final String _labelJa;
+  final String _labelEn;
   final String modelName;
   final String _idPart;
-  const LocalModel(this.id, this.label, this.modelName, this._idPart);
+  const LocalModel(
+    this.id,
+    this._labelJa,
+    this._labelEn,
+    this.modelName,
+    this._idPart,
+  );
+
+  /// 画面に出す名前（スマホの言語に合わせる）。
+  String get label => tr(_labelJa, _labelEn);
 
   LiteRtLmVariant get _variant => switch (this) {
     LocalModel.standard => LiteRtLmModels.gemma4E2bIt.generic,
@@ -41,7 +52,10 @@ class OnDeviceAi {
   /// この端末で使えるか。iPhone 用の部品はまだ無いので、今は Android だけ。
   static bool get supported => Platform.isAndroid;
 
-  String get name => '${kind.modelName}（スマホの中・${kind.label}）';
+  String get name => tr(
+    '${kind.modelName}（スマホの中・${kind.label}）',
+    '${kind.modelName} (on device, ${kind.label})',
+  );
 
   static Future<void>? _init;
   static Future<void> _ready() => _init ??= FlutterEdgeAi.initialize(
