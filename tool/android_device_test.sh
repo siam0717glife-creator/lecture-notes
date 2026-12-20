@@ -18,4 +18,4 @@ adb logcat -d -t 4000 > android_shots/logcat.txt || true
 cp drive.log android_shots/ || true
 # 小さすぎる（真っ黒・撮れていない）画像は消す。
 find android_shots -name '*.png' -size -20k -delete
-grep -Eq "All tests passed|🎉 1 test passed" drive.log && ! grep -Eq "\(failed\)|[0-9]+ failed" drive.log
+grep -Eq "All tests passed|🎉 [0-9]+ tests? passed" drive.log && ! grep -Eq "\(failed\)|[0-9]+ failed" drive.log
